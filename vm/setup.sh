@@ -147,6 +147,7 @@ mount -t devtmpfs none /dev
 
 mkdir -p /mnt/driver-vault
 mount -t 9p -o trans=virtio,version=9p2000.L vault_share /mnt/driver-vault
+insmod /mnt/driver-vault/driver/build/hello-world.ko 2>/dev/null || true
 
 echo "=== VM Kernel ${LINUX_VERSION} pronta! Projeto em /mnt/driver-vault ==="
 exec setsid cttyhack /bin/sh

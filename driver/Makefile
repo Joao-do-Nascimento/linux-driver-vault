@@ -1,12 +1,13 @@
 obj-m += hello-world.o
+hello-world-y := src/hello-world.o
 
-LINUX_VERSION=6.18.65
-KDIR := $(CURDIR)/../vm/linux-$(LINUX_VERSION)
+KDIR := $(CURDIR)/../vm/linux-6.18.65
 PWD := $(CURDIR)
-BUILD_DIR=./build
+BUILD_DIR := $(PWD)/build
 
 all:
-	$(MAKE) -C $(KDIR) M=$(PWD) modules
+	mkdir -p $(BUILD_DIR)
+	$(MAKE) -C $(KDIR) M=$(PWD) MO=$(BUILD_DIR) modules
 
 clean:
-	$(MAKE) -C $(KDIR) M=$(PWD) clean
+	rm -rf $(BUILD_DIR)

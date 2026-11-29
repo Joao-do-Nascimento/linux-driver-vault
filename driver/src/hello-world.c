@@ -7,7 +7,7 @@
 #include <linux/printk.h>
 
 static int __init hello_world_init(void) {
-  pr_info("Hello World, kernel!\n");
+  pr_info("Hello World, kernel!!\n");
 
   return 0;
 }
