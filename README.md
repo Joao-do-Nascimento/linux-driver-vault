@@ -147,11 +147,11 @@ _(Para encerrar a execução do QEMU no terminal, pressione `Ctrl+A` seguido de 
 
 ---
 
-## Autor
+## Autores
 
-**João Augusto do Nascimento**
-**João Guilherme Tsuchiya**
-**Walancy Heleonai Ferreira dos Santos**
+- **João Augusto do Nascimento**
+- **João Guilherme Tsuchiya**
+- **Walancy Heleonai Ferreira dos Santos**
 
 Bacharelado em Ciências da Computação, UTFPR — Câmpus Campo Mourão.
 
