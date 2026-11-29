@@ -1,0 +1,31 @@
+{
+  "configurations": [
+    {
+      "name": "Linux Kernel 6.18.65",
+      "includePath": [
+        "${workspaceFolder}/common",
+        "${workspaceFolder}/driver/src",
+        "${workspaceFolder}/vm/linux-6.18.65/include",
+        "${workspaceFolder}/vm/linux-6.18.65/include/uapi",
+        "${workspaceFolder}/vm/linux-6.18.65/include/generated",
+        "${workspaceFolder}/vm/linux-6.18.65/include/generated/uapi",
+        "${workspaceFolder}/vm/linux-6.18.65/arch/x86/include",
+        "${workspaceFolder}/vm/linux-6.18.65/arch/x86/include/uapi",
+        "${workspaceFolder}/vm/linux-6.18.65/arch/x86/include/generated",
+        "${workspaceFolder}/vm/linux-6.18.65/arch/x86/include/generated/uapi"
+      ],
+      "forcedInclude": [
+        "${workspaceFolder}/vm/linux-6.18.65/include/linux/kconfig.h"
+      ],
+      "defines": [
+        "__KERNEL__",
+        "MODULE",
+        "KBUILD_MODNAME=\"driver_vault\""
+      ],
+      "compilerPath": "/usr/bin/gcc",
+      "cStandard": "gnu11",
+      "intelliSenseMode": "linux-gcc-x64"
+    }
+  ],
+  "version": 4
+}

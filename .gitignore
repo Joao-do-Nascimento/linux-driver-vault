@@ -1,0 +1,6 @@
+vm/linux-*.tar.xz
+vm/linux*
+vm/initramfs.cpio.gz
+vm/initramfs
+
+build
