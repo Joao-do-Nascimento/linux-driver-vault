@@ -134,10 +134,9 @@ else
   echo "[setup] Kernel já compilado (${KERNEL_DIR}/arch/x86/boot/bzImage). Use --rebuild-kernel para recompilar."
 fi
 
-if [[ ! -f "$ROOTFS_DIR/init" ]]; then
-  echo "[setup] Criando script ${ROOTFS_DIR}/init..."
-  mkdir -p "$ROOTFS_DIR"
-  cat <<EOF > "$ROOTFS_DIR/init"
+echo "[setup] Gerando script ${ROOTFS_DIR}/init..."
+mkdir -p "$ROOTFS_DIR"
+cat <<EOF > "$ROOTFS_DIR/init"
 #!/bin/sh
 /bin/busybox --install -s /bin
 
@@ -147,12 +146,13 @@ mount -t devtmpfs none /dev
 
 mkdir -p /mnt/driver-vault
 mount -t 9p -o trans=virtio,version=9p2000.L vault_share /mnt/driver-vault
-insmod /mnt/driver-vault/driver/build/hello-world.ko 2>/dev/null || true
+if [ -f /mnt/driver-vault/driver/build/hw_vault.ko ]; then
+  #insmod /mnt/driver-vault/driver/build/hw_vault.ko || true
+fi
 
 echo "=== VM Kernel ${LINUX_VERSION} pronta! Projeto em /mnt/driver-vault ==="
 exec setsid cttyhack /bin/sh
 EOF
-fi
 
 chmod +x "$VM_DIR/build-rootfs.sh" "$VM_DIR/run.sh"
 

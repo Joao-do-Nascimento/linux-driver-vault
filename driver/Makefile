@@ -1,5 +1,5 @@
-obj-m += hello-world.o
-hello-world-y := src/hello-world.o
+obj-m += hw_vault.o
+hw_vault-y := src/hw_vault.o src/file_operations.o
 
 KDIR := $(CURDIR)/../vm/linux-6.18.65
 PWD := $(CURDIR)

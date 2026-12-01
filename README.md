@@ -1,6 +1,10 @@
 # Linux Driver Vault
 
-Driver de dispositivo Linux (Kernel Module) integrado a um cofre físico de senhas baseado em ESP32. O módulo expõe uma interface de caractere (`/dev/driver_vault`) e estatísticas via `/proc/driver_vault`, permitindo armazenar e recuperar credenciais em memória não volátil do microcontrolador com confirmação física por hardware.
+> **Cofre de senhas em hardware (HSM / Vault físico):** Implementa um dispositivo físico externo (ESP32) que armazena e protege credenciais criptografadas em memória não volátil, comunicando-se com o driver de caractere do kernel Linux via interface serial USB.
+
+> **Operações:** Estabelecer conexão e autenticar o dispositivo via handshake; Configurar o slot ativo de memória; Gravar e consultar credenciais (serviço, usuário e senha) com criptografia em hardware; Remover um slot específico ou limpar todo o cofre; Consultar o status da conexão, a ocupação dos slots e as métricas de transmissão do driver.
+
+Driver de dispositivo Linux (_Kernel Module_) integrado a um cofre físico de senhas baseado em **ESP32**. O módulo expõe uma interface de caractere (`/dev/driver_vault`) e estatísticas via `/proc/driver_vault`, permitindo armazenar e recuperar credenciais em memória não volátil (NVS) do microcontrolador com sinalização física por hardware.
 
 Projeto desenvolvido para a disciplina de **Sistemas Operacionais** do curso de Bacharelado em Ciências da Computação da **Universidade Tecnológica Federal do Paraná (UTFPR) — Câmpus Campo Mourão**.
 
