@@ -15,11 +15,11 @@ static dev_t dev_num;
 static struct cdev vault_cdev;
 static struct class *vault_class = NULL;
 
-static int __init driver_vault_init(void) {
+static int __init hw_vault_init(void) {
   int ret;
   struct device *dev;
 
-  ret = alloc_chrdev_region(&dev_num, 0, 1, "driver_vault");
+  ret = alloc_chrdev_region(&dev_num, 0, 1, "hw_vault");
   if (ret < 0) {
     pr_err("[HW VAULT]: Deu ruim patrão\n");
     return ret;
@@ -32,14 +32,14 @@ static int __init driver_vault_init(void) {
     goto err_chrdev;
   }
 
-  vault_class = class_create("driver_vault");
+  vault_class = class_create("hw_vault");
   if (IS_ERR(vault_class)) {
     ret = PTR_ERR(vault_class);
     vault_class = NULL;
     goto err_cdev;
   }
 
-  dev = device_create(vault_class, NULL, dev_num, NULL, "driver_vault");
+  dev = device_create(vault_class, NULL, dev_num, NULL, "hw_vault");
   if (IS_ERR(dev)) {
     ret = PTR_ERR(dev);
     dev = NULL;
@@ -59,7 +59,7 @@ err_chrdev:
   return ret;
 }
 
-static void __exit driver_vault_exit(void) {
+static void __exit hw_vault_exit(void) {
   device_destroy(vault_class, dev_num);
   class_destroy(vault_class);
   cdev_del(&vault_cdev);
@@ -67,8 +67,8 @@ static void __exit driver_vault_exit(void) {
   pr_info("[HW VAULT]: Goodbye!!\n");
 }
 
-module_init(driver_vault_init);
-module_exit(driver_vault_exit);
+module_init(hw_vault_init);
+module_exit(hw_vault_exit);
 
 MODULE_LICENSE("GPL");
 MODULE_AUTHOR("Walancy Heleonai Ferreira dos Santos");

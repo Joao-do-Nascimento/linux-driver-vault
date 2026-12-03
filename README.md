@@ -4,7 +4,7 @@
 
 > **Operações:** Estabelecer conexão e autenticar o dispositivo via handshake; Configurar o slot ativo de memória; Gravar e consultar credenciais (serviço, usuário e senha) com criptografia em hardware; Remover um slot específico ou limpar todo o cofre; Consultar o status da conexão, a ocupação dos slots e as métricas de transmissão do driver.
 
-Driver de dispositivo Linux (_Kernel Module_) integrado a um cofre físico de senhas baseado em **ESP32**. O módulo expõe uma interface de caractere (`/dev/driver_vault`) e estatísticas via `/proc/driver_vault`, permitindo armazenar e recuperar credenciais em memória não volátil (NVS) do microcontrolador com sinalização física por hardware.
+Driver de dispositivo Linux (_Kernel Module_) integrado a um cofre físico de senhas baseado em **ESP32**. O módulo expõe uma interface de caractere (`/dev/hw_vault`) e estatísticas via `/proc/hw_vault`, permitindo armazenar e recuperar credenciais em memória não volátil (NVS) do microcontrolador com sinalização física por hardware.
 
 Projeto desenvolvido para a disciplina de **Sistemas Operacionais** do curso de Bacharelado em Ciências da Computação da **Universidade Tecnológica Federal do Paraná (UTFPR) — Câmpus Campo Mourão**.
 
@@ -16,8 +16,8 @@ O projeto é dividido em quatro camadas principais:
 
 - **Firmware (`firmware/`):** Executado no microcontrolador **ESP32-D0WD-V3** (com interface USB-Serial CH340).
 - **Protocolo Compartilhado (`common/`):** Define as estruturas binárias empacotadas (`vault_entry` e `vault_packet`) e os comandos `ioctl` compartilhados entre o espaço do kernel e o espaço de usuário.
-- **Driver de Kernel (`driver/`):** Módulo Linux (`driver_vault.ko`) desenvolvido seguindo as diretrizes do _The Linux Kernel Module Programming Guide (LKMPG)_ para o kernel **6.18.65**. Registra o character device `/dev/driver_vault`, o arquivo de status `/proc/driver_vault` e gerencia a comunicação serial/USB com a placa.
-- **Aplicação User-Space (`app/`):** Cliente CLI em C que interage com `/dev/driver_vault` por meio de chamadas de sistema (`open`, `read`, `write`, `ioctl`, `close`).
+- **Driver de Kernel (`driver/`):** Módulo Linux (`hw_vault.ko`) desenvolvido seguindo as diretrizes do _The Linux Kernel Module Programming Guide (LKMPG)_ para o kernel **6.18.65**. Registra o character device `/dev/hw_vault`, o arquivo de status `/proc/hw_vault` e gerencia a comunicação serial/USB com a placa.
+- **Aplicação User-Space (`app/`):** Cliente CLI em C que interage com `/dev/hw_vault` por meio de chamadas de sistema (`open`, `read`, `write`, `ioctl`, `close`).
 - **Ambiente Virtualizado (`vm/`):** Ambiente de testes isolado com **QEMU/KVM**, kernel Linux **6.18.65** customizado, rootfs mínimo em **BusyBox** (`initramfs`) e compartilhamento de arquivos em tempo real via protocolo **9p (`virtfs`)**.
 
 ---
@@ -121,7 +121,7 @@ cd driver
 make
 ```
 
-Os binários (`driver_vault.ko` e arquivos intermediários do kbuild) serão gerados isoladamente em `driver/build/`.
+Os binários (`hw_vault.ko` e arquivos intermediários do kbuild) serão gerados isoladamente em `driver/build/`.
 
 ### 2. Iniciar a VM e Carregar o Driver
 
@@ -136,14 +136,14 @@ sudo ./run.sh --usb  # Modo com passthrough da ESP32 ()
 Dentro do shell da VM, a pasta raiz do projeto estará montada em `/mnt/driver-vault`:
 
 ```bash
-insmod /mnt/driver-vault/driver/build/driver_vault.ko
+insmod /mnt/driver-vault/driver/build/hw_vault.ko
 dmesg | tail -n 5
 ```
 
 Para descarregar o módulo:
 
 ```bash
-rmmod driver_vault
+rmmod hw_vault
 dmesg | tail -n 5
 ```
 
