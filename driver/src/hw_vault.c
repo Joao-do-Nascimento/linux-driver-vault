@@ -3,6 +3,7 @@
  */
 #define HW_VAULT
 
+#include "../common/vault_protocol.h"
 #include "../include/file_operations.h"
 #include <linux/cdev.h>
 #include <linux/device.h>
@@ -47,6 +48,7 @@ static int __init hw_vault_init(void) {
   }
 
   pr_info("[HW VAULT]: MAJOR %d, MINOR %d\n", MAJOR(dev_num), MINOR(dev_num));
+  pr_info("[HW VAULT]: MAGIC %d\n", VAULT_MAGIC);
   return 0;
 
 err_class:
