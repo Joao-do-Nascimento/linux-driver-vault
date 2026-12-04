@@ -3,6 +3,7 @@
  */
 #define HW_VAULT
 
+#include "../common/vault_ioctl.h"
 #include "../common/vault_protocol.h"
 #include "../include/file_operations.h"
 #include <linux/cdev.h>
