@@ -3,7 +3,7 @@
 
 #include <linux/fs.h>
 
-int device_open(struct inode *, struct file *, char *tty_path);
+int device_open(struct inode *, struct file *);
 int device_release(struct inode *, struct file *);
 ssize_t device_read(struct file *filp, char __user *buffer, size_t length, loff_t *offset);
 ssize_t device_write(struct file *filp, const char __user *buff, size_t len, loff_t *off);

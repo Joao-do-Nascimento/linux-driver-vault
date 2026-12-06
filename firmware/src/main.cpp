@@ -38,7 +38,7 @@ void loop() {
   }
 
   if (millis() - debounce >= 1000) {
-    Serial.println(message);
+    Serial.print(message);
     debounce = millis();
   }
 }
