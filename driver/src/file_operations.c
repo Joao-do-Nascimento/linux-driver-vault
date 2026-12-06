@@ -10,11 +10,11 @@
 static atomic_t already_open = ATOMIC_INIT(0);
 static struct file *serial_file = NULL;
 
-int device_open(struct inode *inode, struct file *file) {
+int device_open(struct inode *inode, struct file *file, char *tty_path) {
   if (atomic_cmpxchg(&already_open, 0, 1))
     return -EBUSY;
 
-  serial_file = filp_open("/dev/ttyUSB0", O_RDWR | O_NOCTTY, 0);
+  serial_file = filp_open(tty_path, O_RDWR | O_NOCTTY, 0);
   if (IS_ERR(serial_file)) {
     int err = PTR_ERR(serial_file);
     serial_file = NULL;
@@ -22,7 +22,7 @@ int device_open(struct inode *inode, struct file *file) {
     return err;
   }
 
-  pr_info("[HW VAULT]: /dev/ttyUSB0 aberto\n");
+  pr_info("[HW VAULT]: %s aberto\n", tty_path);
   return 0;
 }
 
@@ -36,10 +36,7 @@ int device_release(struct inode *inode, struct file *file) {
   return 0;
 }
 
-ssize_t device_read(struct file *filp,   /* see include/linux/fs.h   */
-                    char __user *buffer, /* buffer to fill with data */
-                    size_t length,       /* length of the buffer     */
-                    loff_t *offset) {
+ssize_t device_read(struct file *filp, char __user *buffer, size_t length, loff_t *offset) {
   if (!serial_file)
     return -ENODEV;
 
