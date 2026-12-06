@@ -38,9 +38,9 @@ Ambos os headers usam `#ifdef __KERNEL__` para selecionar automaticamente os cab
 
 - **Interface UART:** 8N1 (8 bits de dados, sem paridade, 1 stop bit), **modo raw** (sem tradução de `\r`/`\n`, sem controle de fluxo por software nem eco).
 - **Baudrate:** definido em `BAUDRATE` (atualmente `9600` para testes iniciais; previsto `115200` ao configurar `termios`).
-- **Ordem de bytes (Endianness):** **little-endian** em todos os campos multibyte (`magic`, `payload_len`, `checksum` e campos internos de resposta), nativo tanto em `x86_64` quanto na ESP32 (Xtensa).
-- **Modelo de comunicação:** **Mestre-Escravo (*Request → Response*)** — o Driver envia uma requisição fixa de **348 bytes** e a ESP32 responde com um pacote de **348 bytes**. O firmware nunca transmite frames não solicitados em operação normal.
-- **Handshake (Nível 1):** o driver envia `VAULT_CMD_HANDSHAKE` com `payload_len = 0`; a ESP32 valida `magic` e `checksum`, marca a sessão como autenticada e responde `VAULT_OK`. Qualquer comando protegido enviado antes do handshake retorna `VAULT_ERR_AUTH`.
+- **Ordem de bytes (Endianness):** **little-endian** em todos os campos multibyte (`magic`, `checksum` e campos internos de resposta), nativo tanto em `x86_64` quanto na ESP32 (Xtensa).
+- **Modelo de comunicação:** **Mestre-Escravo (*Request → Response*)** — o Driver envia uma requisição fixa de **346 bytes** e a ESP32 responde com um pacote de **346 bytes**. O firmware nunca transmite frames não solicitados em operação normal.
+- **Handshake (Nível 1):** o driver envia `VAULT_CMD_HANDSHAKE` com `payload` zerado; a ESP32 valida `magic` e `checksum`, marca a sessão como autenticada e responde `VAULT_OK`. Qualquer comando protegido enviado antes do handshake retorna `VAULT_ERR_AUTH`.
 
 ### 2.2 Constantes do Protocolo
 
@@ -48,6 +48,7 @@ Ambos os headers usam `#ifdef __KERNEL__` para selecionar automaticamente os cab
 | :--- | :--- | :--- |
 | `VAULT_MAGIC` | `0x564C5431U` | Assinatura `"VLT1"` em ASCII (`31 54 4C 56` no barramento em little-endian). |
 | `VAULT_SLOTS` | `16` | Quantidade total de slots no cofre (índices válidos: `0` a `15`). |
+| `VAULT_RX_TIMEOUT` | `500` | Timeout de recepção de frame parcial (em ms). |
 | `VAULT_ENTRY_LABEL_SIZE` | `40` | Tamanho máximo do campo `label` (incluindo `\0` quando aplicável). |
 | `VAULT_ENTRY_USERNAME_SIZE` | `40` | Tamanho máximo do campo `username`. |
 | `VAULT_ENTRY_PASSWORD_SIZE` | `256` | Tamanho máximo do campo `password` (múltiplo de 16 bytes para AES). |
@@ -64,15 +65,15 @@ Todas as structs de protocolo usam `__attribute__((packed))` para eliminar *padd
 
 **Tamanho total:** `40 + 40 + 256 = 336` bytes.
 
-### 2.4 Diagrama de Bytes e Estrutura `struct vault_packet` (348 bytes fixos, `packed`)
+### 2.4 Diagrama de Bytes e Estrutura `struct vault_packet` (346 bytes fixos, `packed`)
 
 ```text
-Byte:   0   1   2   3     4      5      6       7        8   9      10 ... 345     346 347
-      +---------------+------+--------+------+----------+---------+--------------+----------+
-      |     magic     | cmd  | status | slot | reserved | payload |   payload    | checksum |
-      |   (4 B, LE)   |(1 B) | (1 B)  |(1 B) |  (1 B)   |len(2B,LE)|   (336 B)    |(2 B, LE) |
-      +---------------+------+--------+------+----------+---------+--------------+----------+
-       31  54  4C  56                                                               CRC-16
+Byte:   0   1   2   3     4      5      6       7        8 ... 343      344 345
+      +---------------+------+--------+------+----------+--------------+----------+
+      |     magic     | cmd  | status | slot | reserved |   payload    | checksum |
+      |   (4 B, LE)   |(1 B) | (1 B)  |(1 B) |  (1 B)   |   (336 B)    |(2 B, LE) |
+      +---------------+------+--------+------+----------+--------------+----------+
+       31  54  4C  56                                                     CRC-16
 ```
 
 | Offset | Tamanho | Tipo | Campo | Descrição |
@@ -82,37 +83,41 @@ Byte:   0   1   2   3     4      5      6       7        8   9      10 ... 345  
 | `5` | 1 B | `uint8_t` | `status` | `0x00` na requisição; código de resposta (`enum VAULT_STATUS`) na resposta. |
 | `6` | 1 B | `uint8_t` | `slot` | Índice do slot (`0..15`), ou `0x00` quando não aplicável. |
 | `7` | 1 B | `uint8_t` | `reserved` | Reservado para alinhamento/uso futuro; sempre `0x00`. |
-| `8..9` | 2 B | `uint16_t` | `payload_len` | Quantidade de bytes úteis em `payload` (`0..336`, LE). |
-| `10..345` | 336 B | `uint8_t[336]` | `payload` | Dados do comando; bytes não utilizados preenchidos com `0x00`. |
-| `346..347` | 2 B | `uint16_t` | `checksum` | CRC-16/CCITT-FALSE calculado sobre os bytes `0..345` (LE). |
+| `8..343` | 336 B | `uint8_t[336]` | `payload` | Dados do comando; bytes não utilizados preenchidos com `0x00`. |
+| `344..345` | 2 B | `uint16_t` | `checksum` | CRC-16/CCITT-FALSE calculado sobre os bytes `0..343` (LE). |
 
-**Tamanho total fixo do frame:** `4 + 1 + 1 + 1 + 1 + 2 + 336 + 2 = 348` bytes.
+**Tamanho total fixo do frame:** `4 + 1 + 1 + 1 + 1 + 336 + 2 = 346` bytes.
 
-### 2.5 Algoritmo de Checksum (`CRC-16/CCITT-FALSE`) e Regras do Parser
+### 2.5 Algoritmo de Checksum (`CRC-16/CCITT-FALSE`), Regras do Parser e Helpers Inline
 
 - **Parâmetros do CRC:**
   - Polinômio: `0x1021` ($x^{16} + x^{12} + x^5 + 1$)
   - Valor inicial: `0xFFFF`
   - Reflexão de entrada/saída: não (`false`)
   - XOR final: `0x0000`
-  - Escopo do cálculo: bytes `0` a `345` inclusive (`offsetof(struct vault_packet, checksum) == 346`).
+  - Escopo do cálculo: bytes `0` a `343` inclusive (`offsetof(struct vault_packet, checksum) == 344`).
 - **Passos do parser (Driver e Firmware):**
   1. Sincronizar no fluxo de bytes buscando a sequência `31 54 4C 56` (`VAULT_MAGIC` em little-endian).
-  2. Ler os `344` bytes restantes até completar exatamente `348` bytes.
-  3. Validar `payload_len <= 336` (se maior, rejeitar com `VAULT_ERR_INVALID`).
-  4. Calcular o CRC-16 dos `346` primeiros bytes e comparar com `checksum`; na ESP32, se divergir, responder com `status = VAULT_ERR_CHECKSUM`.
+  2. Ler os `342` bytes restantes até completar exatamente `346` bytes (descartando o frame incompleto se exceder `VAULT_RX_TIMEOUT`).
+  3. Calcular o CRC-16 dos `344` primeiros bytes e comparar com `checksum`; na ESP32, se divergir, responder com `status = VAULT_ERR_CHECKSUM`.
+- **Helpers `static inline` em [`vault_protocol.h`](vault_protocol.h):**
+  - `vault_calc_checksum`: calcula o CRC-16/CCITT-FALSE dos bytes `0..343`.
+  - `build_entry`: preenche `label`, `username` e `password` em uma `struct vault_entry`.
+  - `transform_entry_to_payload` / `transform_payload_to_entry`: convertem entre `struct vault_entry` e `uint8_t payload[336]`.
+  - `clear_packet`: zera toda a `struct vault_packet` (`memset`).
+  - `build_packet`: valida parâmetros, monta a `struct vault_packet` completa e calcula o `checksum`.
 
 ### 2.6 Comandos (`enum VAULT_COMMAND`)
 
-| Símbolo | Código | Uso de `slot` | Payload na Requisição (`payload_len`) | Payload na Resposta (`payload_len`) | Descrição |
+| Símbolo | Código | Uso de `slot` | Payload na Requisição | Payload na Resposta | Descrição |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `VAULT_CMD_HANDSHAKE` | `0x00` | Ignorado (`0`) | Vazio (`0`) | Vazio (`0`) | Inicia e autentica a sessão com o cofre. |
-| `VAULT_CMD_SET_SLOT` | `0x01` | `0..15` | Vazio (`0`) | Vazio (`0`) | Seleciona o slot ativo para operações subsequentes. |
-| `VAULT_CMD_WRITE` | `0x02` | `0..15` | `struct vault_entry` (`336`) | Vazio (`0`) | Grava/criptografa credencial no `slot` indicado. |
-| `VAULT_CMD_READ` | `0x03` | `0..15` | Vazio (`0`) | `struct vault_entry` (`336`) | Lê/descriptografa credencial do `slot` indicado. |
-| `VAULT_CMD_DELETE` | `0x04` | `0..15` | Vazio (`0`) | Vazio (`0`) | Apaga a credencial armazenada no `slot`. |
-| `VAULT_CMD_CLEAR` | `0x05` | Ignorado (`0`) | Vazio (`0`) | Vazio (`0`) | Apaga todos os slots do cofre. |
-| `VAULT_CMD_STATUS` | `0x06` | Ignorado (`0`) | Vazio (`0`) | Bitmask `uint16_t` de slots ocupados (bytes `0..1` do `payload`, `payload_len = 2`) | Consulta ocupação dos slots e estado da sessão. |
+| `VAULT_CMD_HANDSHAKE` | `0x00` | Ignorado (`0`) | Zerado | Zerado | Inicia e autentica a sessão com o cofre. |
+| `VAULT_CMD_SET_SLOT` | `0x01` | `0..15` | Zerado | Zerado | Seleciona o slot ativo para operações subsequentes. |
+| `VAULT_CMD_WRITE` | `0x02` | `0..15` | `struct vault_entry` (`336 B`) | Zerado | Grava/criptografa credencial no `slot` indicado. |
+| `VAULT_CMD_READ` | `0x03` | `0..15` | Zerado | `struct vault_entry` (`336 B`) | Lê/descriptografa credencial do `slot` indicado. |
+| `VAULT_CMD_DELETE` | `0x04` | `0..15` | Zerado | Zerado | Apaga a credencial armazenada no `slot`. |
+| `VAULT_CMD_CLEAR` | `0x05` | Ignorado (`0`) | Zerado | Zerado | Apaga todos os slots do cofre. |
+| `VAULT_CMD_STATUS` | `0x06` | Ignorado (`0`) | Zerado | Bitmask `uint16_t` de slots ocupados (bytes `0..1` do `payload`) | Consulta ocupação dos slots e estado da sessão. |
 
 ### 2.7 Códigos de Resposta (`enum VAULT_STATUS`)
 
@@ -124,46 +129,46 @@ Byte:   0   1   2   3     4      5      6       7        8   9      10 ... 345  
 | `VAULT_ERR_EMPTY` | `0x03` | Slot consultado ou removido está vazio. |
 | `VAULT_ERR_FULL` | `0x04` | Cofre sem capacidade disponível para gravação. |
 | `VAULT_ERR_CHECKSUM` | `0x05` | CRC-16 recebido não confere com o calculado. |
-| `VAULT_ERR_INVALID` | `0x06` | Comando desconhecido, `payload_len` inválido ou erro interno de NVS/criptografia. |
+| `VAULT_ERR_INVALID` | `0x06` | Comando desconhecido, parâmetro inválido ou erro interno de NVS/criptografia. |
 
 ### 2.8 Exemplos de Troca (Requisição e Resposta)
 
 #### Exemplo 1 — Handshake bem-sucedido (`VAULT_CMD_HANDSHAKE`)
 
-- **Requisição (Driver → ESP32, 348 bytes):**
+- **Requisição (Driver → ESP32, 346 bytes):**
   ```text
-  Bytes 0..9   (hdr): 31 54 4C 56 | 00 | 00 | 00 | 00 | 00 00
-                      └─ magic ─┘  cmd  st  slot rsv  len=0
-  Bytes 10..345     : 336 × 0x00
-  Bytes 346..347    : 67 30  (CRC-16 = 0x3067 em little-endian)
+  Bytes 0..7    (hdr): 31 54 4C 56 | 00 | 00 | 00 | 00
+                       └─ magic ─┘  cmd  st  slot rsv
+  Bytes 8..343       : 336 × 0x00
+  Bytes 344..345     : 85 55  (CRC-16 = 0x5585 em little-endian)
   ```
-- **Resposta (ESP32 → Driver, 348 bytes):**
+- **Resposta (ESP32 → Driver, 346 bytes):**
   ```text
-  Bytes 0..9   (hdr): 31 54 4C 56 | 00 | 00 | 00 | 00 | 00 00
-                      └─ magic ─┘  cmd  OK  slot rsv  len=0
-  Bytes 10..345     : 336 × 0x00
-  Bytes 346..347    : 67 30  (CRC-16 = 0x3067 em little-endian)
+  Bytes 0..7    (hdr): 31 54 4C 56 | 00 | 00 | 00 | 00
+                       └─ magic ─┘  cmd  OK  slot rsv
+  Bytes 8..343       : 336 × 0x00
+  Bytes 344..345     : 85 55  (CRC-16 = 0x5585 em little-endian)
   ```
 
 #### Exemplo 2 — Seleção de slot (`VAULT_CMD_SET_SLOT`) válido (`slot = 3`) vs inválido (`slot = 20`)
 
-- **Requisição válida (`slot = 3`, 348 bytes):**
+- **Requisição válida (`slot = 3`, 346 bytes):**
   ```text
-  Bytes 0..9   (hdr): 31 54 4C 56 | 01 | 00 | 03 | 00 | 00 00
-  Bytes 10..345     : 336 × 0x00
-  Bytes 346..347    : 3D E9  (CRC-16 = 0xE93D em little-endian)
+  Bytes 0..7    (hdr): 31 54 4C 56 | 01 | 00 | 03 | 00
+  Bytes 8..343       : 336 × 0x00
+  Bytes 344..345     : 39 6C  (CRC-16 = 0x6C39 em little-endian)
   ```
-- **Resposta de sucesso (`status = VAULT_OK = 0x00`, 348 bytes):**
+- **Resposta de sucesso (`status = VAULT_OK = 0x00`, 346 bytes):**
   ```text
-  Bytes 0..9   (hdr): 31 54 4C 56 | 01 | 00 | 03 | 00 | 00 00
-  Bytes 10..345     : 336 × 0x00
-  Bytes 346..347    : 3D E9  (CRC-16 = 0xE93D em little-endian)
+  Bytes 0..7    (hdr): 31 54 4C 56 | 01 | 00 | 03 | 00
+  Bytes 8..343       : 336 × 0x00
+  Bytes 344..345     : 39 6C  (CRC-16 = 0x6C39 em little-endian)
   ```
-- **Resposta de erro para `slot = 20` (`0x14`, `status = VAULT_ERR_SLOT = 0x02`, 348 bytes):**
+- **Resposta de erro para `slot = 20` (`0x14`, `status = VAULT_ERR_SLOT = 0x02`, 346 bytes):**
   ```text
-  Bytes 0..9   (hdr): 31 54 4C 56 | 01 | 02 | 14 | 00 | 00 00
-  Bytes 10..345     : 336 × 0x00
-  Bytes 346..347    : BA 66  (CRC-16 = 0x66BA em little-endian)
+  Bytes 0..7    (hdr): 31 54 4C 56 | 01 | 02 | 14 | 00
+  Bytes 8..343       : 336 × 0x00
+  Bytes 344..345     : 7A F6  (CRC-16 = 0xF67A em little-endian)
   ```
 
 ---

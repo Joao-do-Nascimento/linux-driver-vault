@@ -63,11 +63,6 @@ static int vault_validate_packet(const struct vault_packet *packet) {
     return -EINVAL;
   }
 
-  if (packet->payload_len > sizeof(struct vault_entry)) {
-    pr_err("[HW VAULT]: Tamanho do payload maior que o permitido\n");
-    return -EINVAL;
-  }
-
   if (packet->checksum != vault_calc_checksum(packet)) {
     pr_err("[HW VAULT]: Checksum invalido\n");
     return -EINVAL;
