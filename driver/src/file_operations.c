@@ -6,6 +6,7 @@
 #include <linux/tty.h>
 #include <linux/uaccess.h>
 
+#include "../common/vault_protocol.h"
 #include "../include/file_operations.h"
 #include "../include/hw_vault.h"
 
@@ -45,6 +46,64 @@ static int configure_serial(struct file *filp, unsigned int baudrate) {
   return tty_set_termios(tty, &kt);
 }
 
+static int vault_validate_packet(const struct vault_packet *packet) {
+
+  if (packet->magic != VAULT_MAGIC) {
+    pr_err("[HW VAULT]: Assinatura diferente do permintido\n");
+    return -EINVAL;
+  }
+
+  if (packet->cmd > VAULT_CMD_STATUS) {
+    pr_err("[HW VAULT]: CMD nao existe\n");
+    return -EINVAL;
+  }
+
+  if (packet->slot >= VAULT_SLOTS) {
+    pr_err("[HW VAULT]: Slot nao existe\n");
+    return -EINVAL;
+  }
+
+  if (packet->payload_len > sizeof(struct vault_entry)) {
+    pr_err("[HW VAULT]: Tamanho do payload maior que o permitido\n");
+    return -EINVAL;
+  }
+
+  if (packet->checksum != vault_calc_checksum(packet)) {
+    pr_err("[HW VAULT]: Checksum invalido\n");
+    return -EINVAL;
+  }
+
+  return 0;
+}
+
+static int vault_send_packet(const struct vault_packet *packet) {
+  int ret;
+  if (!hw_vault.serial_file)
+    return -ENODEV;
+
+  ret = vault_validate_packet(packet);
+  if (ret < 0)
+    return ret;
+  const uint8_t *buf = (const uint8_t *)packet;
+  size_t total = sizeof(*packet);
+  size_t sent = 0;
+  loff_t pos = 0;
+
+  while (sent < total) {
+    // Aritmética de ponteiro
+    ssize_t written = kernel_write(hw_vault.serial_file, buf + sent, total - sent, &pos);
+    if (written <= 0) {
+      hw_vault.tx_errors++;
+      pr_err("[HW VAULT]: Erro de envio no pacote\n");
+      return -EIO;
+    }
+    sent += written;
+  }
+
+  hw_vault.tx_packets++;
+  return 0;
+}
+
 int device_open(struct inode *inode, struct file *file) {
   int ret;
 
@@ -65,6 +124,7 @@ int device_open(struct inode *inode, struct file *file) {
     pr_err("[HW VAULT]: impossivel abrir; Porta: %s; Codigo de erro: %d\n", hw_vault.port, ret);
     filp_close(hw_vault.serial_file, NULL);
     hw_vault.serial_file = NULL;
+    atomic_set(&already_open, 0);
     return ret;
   };
 
@@ -100,8 +160,20 @@ ssize_t device_read(struct file *filp, char __user *buffer, size_t length, loff_
 }
 
 ssize_t device_write(struct file *filp, const char __user *buff, size_t len, loff_t *off) {
-  pr_alert("Sorry, this operation is not supported.\n");
-  return -EINVAL;
+  struct vault_packet packet;
+  int ret;
+  if (!hw_vault.serial_file)
+    return -ENODEV;
+  if (len != sizeof(struct vault_packet)) {
+    pr_err("[HW VAULT]: Tamanho invalido (%zu)\n", len);
+    return -EINVAL;
+  }
+  if (copy_from_user(&packet, buff, sizeof(packet)) != 0)
+    return -EFAULT;
+  ret = vault_send_packet(&packet);
+  if (ret < 0)
+    return ret;
+  return sizeof(packet);
 }
 
 const struct file_operations fops = {
