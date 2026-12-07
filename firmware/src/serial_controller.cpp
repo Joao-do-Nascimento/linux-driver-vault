@@ -1,5 +1,7 @@
 #include "serial_controller.hpp"
+#include "vault_auth.h"
 #include "vault_protocol.h"
+#include "vault_storage.h"
 #include <Arduino.h>
 
 static struct vault_packet rxPacket;
@@ -12,9 +14,8 @@ void send_serial_packet(const struct vault_packet *pkt) {
   Serial.write((const uint8_t *)pkt, sizeof(struct vault_packet));
 }
 
-// Estado da sessao. Volta ao padrao quando a ESP reinicia (abrir a serial USB
-// reinicia a placa por causa do DTR/RTS).
-static bool authenticated = false;
+// Slot ativo. A autenticacao fica em vault_auth e volta ao padrao quando a ESP
+// reinicia (abrir a serial USB reinicia a placa por causa do DTR/RTS).
 static uint8_t active_slot = 0;
 
 // Monta e envia a resposta com o mesmo cmd da requisicao.
@@ -35,16 +36,17 @@ static void send_response(uint8_t cmd, uint8_t status, uint8_t slot,
   send_serial_packet(&tx);
 }
 
-// HANDSHAKE (nivel 1): marca a sessao como autenticada.
-// O desafio com segredo e a issue #10.
+// HANDSHAKE: desafio e resposta com HMAC (ver vault_auth.h).
 static void handle_handshake(const struct vault_packet *pkt) {
-  authenticated = true;
-  send_response(pkt->cmd, VAULT_OK, 0, NULL, 0);
+  uint8_t resp[VAULT_NONCE_SIZE];
+  size_t resp_len;
+  uint8_t status = vault_auth_handshake(pkt->payload, resp, &resp_len);
+  send_response(pkt->cmd, status, 0, resp, resp_len);
 }
 
 // SET_SLOT: seleciona o slot ativo.
 static void handle_set_slot(const struct vault_packet *pkt) {
-  if (!authenticated) {
+  if (!vault_auth_is_authenticated()) {
     send_response(pkt->cmd, VAULT_ERR_AUTH, pkt->slot, NULL, 0);
     return;
   }
@@ -58,19 +60,48 @@ static void handle_set_slot(const struct vault_packet *pkt) {
 
 // STATUS: devolve o bitmask de slots ocupados (2 bytes, little-endian).
 static void handle_status(const struct vault_packet *pkt) {
-  uint16_t occupied_mask = 0; // TODO(#11): preencher com o mapa real da NVS
+  uint16_t occupied_mask = vault_storage_occupied_mask();
   send_response(pkt->cmd, VAULT_OK, active_slot, (const uint8_t *)&occupied_mask,
                 sizeof(occupied_mask));
 }
 
-// WRITE, READ, DELETE e CLEAR dependem da NVS (#11).
+// WRITE, READ, DELETE e CLEAR: operam no slot informado no pacote e usam a NVS
+// (vault_storage), que cifra e decifra os dados.
 static void handle_data_command(const struct vault_packet *pkt) {
-  if (!authenticated) {
+  if (!vault_auth_is_authenticated()) {
     send_response(pkt->cmd, VAULT_ERR_AUTH, pkt->slot, NULL, 0);
     return;
   }
-  // TODO(#11): gravar/ler/remover/limpar usando vault_encrypt/vault_decrypt.
-  send_response(pkt->cmd, VAULT_ERR_INVALID, pkt->slot, NULL, 0);
+
+  struct vault_entry entry;
+  uint8_t status;
+
+  switch (pkt->cmd) {
+  case VAULT_CMD_WRITE:
+    transform_payload_to_entry(&entry, pkt->payload);
+    status = vault_storage_write(pkt->slot, &entry);
+    send_response(pkt->cmd, status, pkt->slot, NULL, 0);
+    break;
+  case VAULT_CMD_READ:
+    status = vault_storage_read(pkt->slot, &entry);
+    if (status == VAULT_OK)
+      send_response(pkt->cmd, status, pkt->slot, (const uint8_t *)&entry,
+                    sizeof(entry));
+    else
+      send_response(pkt->cmd, status, pkt->slot, NULL, 0);
+    break;
+  case VAULT_CMD_DELETE:
+    status = vault_storage_delete(pkt->slot);
+    send_response(pkt->cmd, status, pkt->slot, NULL, 0);
+    break;
+  default: // VAULT_CMD_CLEAR
+    status = vault_storage_clear();
+    send_response(pkt->cmd, status, 0, NULL, 0);
+    break;
+  }
+
+  // Nunca deixa a senha em texto claro na RAM da pilha depois de usar.
+  memset(&entry, 0, sizeof(entry));
 }
 
 void process_serial_packet(const struct vault_packet *pkt) {

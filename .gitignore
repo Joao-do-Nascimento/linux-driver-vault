@@ -27,3 +27,4 @@ Module.symvers
 
 # Binario do app (issue #15)
 app/vault_cli
+firmware/src/vault_secret.h
