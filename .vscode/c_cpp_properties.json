@@ -20,7 +20,7 @@
       "defines": [
         "__KERNEL__",
         "MODULE",
-        "KBUILD_MODNAME=\"driver_vault\""
+        "KBUILD_MODNAME=\"hw_vault\""
       ],
       "compilerPath": "/usr/bin/gcc",
       "cStandard": "gnu11",

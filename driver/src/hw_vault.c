@@ -3,6 +3,9 @@
  */
 #define HW_VAULT
 
+#include "../include/hw_vault.h"
+#include "../common/vault_ioctl.h"
+#include "../common/vault_protocol.h"
 #include "../include/file_operations.h"
 #include <linux/cdev.h>
 #include <linux/device.h>
@@ -11,64 +14,80 @@
 #include <linux/module.h>
 #include <linux/printk.h>
 
-static dev_t dev_num;
-static struct cdev vault_cdev;
-static struct class *vault_class = NULL;
+static char *port = "/dev/ttyUSB0";
+struct hw_vault_dev hw_vault;
 
-static int __init driver_vault_init(void) {
+module_param(port, charp, 0444);
+MODULE_PARM_DESC(port, "Caminho onde o dispositivo irá se comunicar. Ex: /dev/ttyUSB0");
+
+static int init_hw_vault_dev(struct hw_vault_dev *vault_dev) {
+  if (!port || port[0] == '\0') {
+    pr_err("PORT is NULL\n");
+    return -EINVAL;
+  }
+  vault_dev->baudrate = BAUDRATE;
+  vault_dev->port = port;
+  return 0;
+}
+
+static int __init hw_vault_init(void) {
   int ret;
-  struct device *dev;
+  ret = init_hw_vault_dev(&hw_vault);
+  if (ret < 0) {
+    return ret;
+  }
 
-  ret = alloc_chrdev_region(&dev_num, 0, 1, "driver_vault");
+  ret = alloc_chrdev_region(&hw_vault.num, 0, 1, "hw_vault");
   if (ret < 0) {
     pr_err("[HW VAULT]: Deu ruim patrão\n");
     return ret;
   }
 
-  cdev_init(&vault_cdev, &fops);
-  ret = cdev_add(&vault_cdev, dev_num, 1);
+  cdev_init(&hw_vault.cdev, &fops);
+  ret = cdev_add(&hw_vault.cdev, hw_vault.num, 1);
   if (ret < 0) {
     pr_err("[HW VAULT]: Deu ruim patrão\n");
     goto err_chrdev;
   }
 
-  vault_class = class_create("driver_vault");
-  if (IS_ERR(vault_class)) {
-    ret = PTR_ERR(vault_class);
-    vault_class = NULL;
+  hw_vault.class = class_create("hw_vault");
+  if (IS_ERR(hw_vault.class)) {
+    ret = PTR_ERR(hw_vault.class);
+    hw_vault.class = NULL;
     goto err_cdev;
   }
 
-  dev = device_create(vault_class, NULL, dev_num, NULL, "driver_vault");
-  if (IS_ERR(dev)) {
-    ret = PTR_ERR(dev);
-    dev = NULL;
+  hw_vault.dev = device_create(hw_vault.class, NULL, hw_vault.num, NULL, "hw_vault");
+  if (IS_ERR(hw_vault.dev)) {
+    ret = PTR_ERR(hw_vault.dev);
+    hw_vault.dev = NULL;
     goto err_class;
   }
 
-  pr_info("[HW VAULT]: MAJOR %d, MINOR %d\n", MAJOR(dev_num), MINOR(dev_num));
+  pr_info("[HW VAULT]: MAJOR %d, MINOR %d\n", MAJOR(hw_vault.num), MINOR(hw_vault.num));
+  pr_info("[HW VAULT]: MAGIC %d\n", VAULT_MAGIC);
   return 0;
 
 err_class:
-  class_destroy(vault_class);
+  class_destroy(hw_vault.class);
 err_cdev:
-  cdev_del(&vault_cdev);
+  cdev_del(&hw_vault.cdev);
 err_chrdev:
-  unregister_chrdev_region(dev_num, 1);
+  unregister_chrdev_region(hw_vault.num, 1);
 
   return ret;
 }
 
-static void __exit driver_vault_exit(void) {
-  device_destroy(vault_class, dev_num);
-  class_destroy(vault_class);
-  cdev_del(&vault_cdev);
-  unregister_chrdev_region(dev_num, 1);
+static void __exit hw_vault_exit(void) {
+  device_destroy(hw_vault.class, hw_vault.num);
+  class_destroy(hw_vault.class);
+  cdev_del(&hw_vault.cdev);
+  unregister_chrdev_region(hw_vault.num, 1);
   pr_info("[HW VAULT]: Goodbye!!\n");
 }
 
-module_init(driver_vault_init);
-module_exit(driver_vault_exit);
+module_init(hw_vault_init);
+module_exit(hw_vault_exit);
 
 MODULE_LICENSE("GPL");
 MODULE_AUTHOR("Walancy Heleonai Ferreira dos Santos");
