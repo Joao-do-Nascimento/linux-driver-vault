@@ -1,25 +1,20 @@
 #include "../common/vault_protocol.h"
 #include "serial_controller.hpp"
+#include "vault_auth.h"
+#include "vault_crypto.h"
 #include <Arduino.h>
 
-unsigned long int debounce = millis();
-unsigned long int ledDebounce = millis();
-bool led = 0;
-char message[50];
-vault_packet vp;
-vault_entry ve;
+// A serial carrega o protocolo binario, entao nada de texto de debug nela.
 
 void setup() {
   Serial.begin(BAUDRATE);
-  build_entry(&ve, "GitHub", "João Nascimento", "TesteSenha12345$%&)Senhaultracomplexa");
-  build_packet(&vp, VAULT_CMD_WRITE, VAULT_OK, 1, &ve);
+  pinMode(LED_BUILTIN, OUTPUT);
+  digitalWrite(LED_BUILTIN, LOW);
+
+  vault_crypto_init(); // carrega (ou gera) a chave AES na NVS
+  vault_auth_reset();  // sessao comeca nao autenticada
 }
 
 void loop() {
-  handle_serial_rx();
-  if (millis() - debounce >= 1000) {
-    send_serial_packet(&vp);
-    Serial.println("");
-    debounce = millis();
-  }
+  handle_serial_rx(); // le, valida e responde pacotes
 }

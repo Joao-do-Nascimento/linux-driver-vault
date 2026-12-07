@@ -40,7 +40,7 @@ Ambos os headers usam `#ifdef __KERNEL__` para selecionar automaticamente os cab
 - **Baudrate:** definido em `BAUDRATE` (atualmente `9600` para testes iniciais; previsto `115200` ao configurar `termios`).
 - **Ordem de bytes (Endianness):** **little-endian** em todos os campos multibyte (`magic`, `checksum` e campos internos de resposta), nativo tanto em `x86_64` quanto na ESP32 (Xtensa).
 - **Modelo de comunicação:** **Mestre-Escravo (*Request → Response*)** — o Driver envia uma requisição fixa de **346 bytes** e a ESP32 responde com um pacote de **346 bytes**. O firmware nunca transmite frames não solicitados em operação normal.
-- **Handshake (Nível 1):** o driver envia `VAULT_CMD_HANDSHAKE` com `payload` zerado; a ESP32 valida `magic` e `checksum`, marca a sessão como autenticada e responde `VAULT_OK`. Qualquer comando protegido enviado antes do handshake retorna `VAULT_ERR_AUTH`.
+- **Handshake (desafio e resposta):** em dois passos, usando `VAULT_CMD_HANDSHAKE` nos dois (detalhes na seção 2.9). Qualquer comando protegido enviado antes do handshake retorna `VAULT_ERR_AUTH`.
 
 ### 2.2 Constantes do Protocolo
 
@@ -111,7 +111,7 @@ Byte:   0   1   2   3     4      5      6       7        8 ... 343      344 345
 
 | Símbolo | Código | Uso de `slot` | Payload na Requisição | Payload na Resposta | Descrição |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `VAULT_CMD_HANDSHAKE` | `0x00` | Ignorado (`0`) | Zerado | Zerado | Inicia e autentica a sessão com o cofre. |
+| `VAULT_CMD_HANDSHAKE` | `0x00` | Ignorado (`0`) | Passo 1: zerado. Passo 2: HMAC de 32 B | Passo 1: nonce de 16 B. Passo 2: zerado | Autentica a sessão (seção 2.9). |
 | `VAULT_CMD_SET_SLOT` | `0x01` | `0..15` | Zerado | Zerado | Seleciona o slot ativo para operações subsequentes. |
 | `VAULT_CMD_WRITE` | `0x02` | `0..15` | `struct vault_entry` (`336 B`) | Zerado | Grava/criptografa credencial no `slot` indicado. |
 | `VAULT_CMD_READ` | `0x03` | `0..15` | Zerado | `struct vault_entry` (`336 B`) | Lê/descriptografa credencial do `slot` indicado. |
@@ -135,20 +135,14 @@ Byte:   0   1   2   3     4      5      6       7        8 ... 343      344 345
 
 #### Exemplo 1 — Handshake bem-sucedido (`VAULT_CMD_HANDSHAKE`)
 
-- **Requisição (Driver → ESP32, 346 bytes):**
-  ```text
-  Bytes 0..7    (hdr): 31 54 4C 56 | 00 | 00 | 00 | 00
-                       └─ magic ─┘  cmd  st  slot rsv
-  Bytes 8..343       : 336 × 0x00
-  Bytes 344..345     : 85 55  (CRC-16 = 0x5585 em little-endian)
-  ```
-- **Resposta (ESP32 → Driver, 346 bytes):**
-  ```text
-  Bytes 0..7    (hdr): 31 54 4C 56 | 00 | 00 | 00 | 00
-                       └─ magic ─┘  cmd  OK  slot rsv
-  Bytes 8..343       : 336 × 0x00
-  Bytes 344..345     : 85 55  (CRC-16 = 0x5585 em little-endian)
-  ```
+Como o nonce muda a cada handshake, o CRC não é fixo. Fluxo (ver seção 2.9):
+
+```text
+Driver -> ESP32 : cmd=HANDSHAKE, payload = 32 x 0x00                (pede desafio)
+ESP32  -> Driver: cmd=HANDSHAKE, status=OK, payload[0..15] = nonce
+Driver -> ESP32 : cmd=HANDSHAKE, payload[0..31] = HMAC-SHA256(segredo, nonce)
+ESP32  -> Driver: cmd=HANDSHAKE, status=OK                          (sessão autenticada)
+```
 
 #### Exemplo 2 — Seleção de slot (`VAULT_CMD_SET_SLOT`) válido (`slot = 3`) vs inválido (`slot = 20`)
 
@@ -170,6 +164,23 @@ Byte:   0   1   2   3     4      5      6       7        8 ... 343      344 345
   Bytes 8..343       : 336 × 0x00
   Bytes 344..345     : 7A F6  (CRC-16 = 0xF67A em little-endian)
   ```
+
+### 2.9 Handshake e Autenticação (`VAULT_CMD_HANDSHAKE`)
+
+Autenticação por **desafio e resposta** com **HMAC-SHA256** e um **segredo compartilhado** entre host e ESP32. O segredo nunca trafega na serial e cada desafio é novo, então repetir uma conversa gravada não autentica.
+
+1. **Pedido de desafio:** o host envia `HANDSHAKE` com `payload` zerado (primeiros 32 bytes). A ESP32 responde `VAULT_OK` com um nonce aleatório de 16 bytes em `payload[0..15]` (gerado com `esp_random()`).
+2. **Resposta ao desafio:** o host envia `HANDSHAKE` com `payload[0..31] = HMAC-SHA256(segredo, nonce)`. A ESP32 compara em tempo constante:
+   - confere: sessão autenticada e resposta `VAULT_OK`;
+   - não confere, ou não há desafio pendente: `VAULT_ERR_AUTH`. O desafio vale uma única tentativa.
+
+Regras:
+- Um novo `HANDSHAKE` sempre derruba a sessão anterior.
+- O estado "autenticado" fica só na RAM da ESP32. Reiniciar a placa zera a sessão, e abrir a serial USB reinicia a placa (DTR/RTS). O driver deve refazer o handshake sempre que abrir a porta.
+- `SET_SLOT`, `WRITE`, `READ`, `DELETE` e `CLEAR` exigem sessão autenticada. `HANDSHAKE`, `STATUS` e pacotes com checksum errado não exigem.
+- O driver (issue #4) só deve liberar `WRITE`/`READ` depois do handshake concluído.
+
+**Segredo:** é uma constante de build, definida em `firmware/src/vault_secret.h` (ignorado pelo git; o modelo é `vault_secret.example.h`). O host precisa usar o mesmo valor. Nenhum segredo real é commitado.
 
 ---
 

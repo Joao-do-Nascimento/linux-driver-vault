@@ -4,3 +4,27 @@ vm/initramfs.cpio.gz
 vm/initramfs
 
 build
+
+# Ferramentas locais
+.devflow/
+.DS_Store
+
+# Variaveis de ambiente e segredos
+.env
+.env.*
+*.key
+*.pem
+
+# Artefatos de compilacao do kernel (caso rode make dentro de driver/)
+*.o
+*.ko
+*.mod
+*.mod.c
+*.cmd
+.*.cmd
+modules.order
+Module.symvers
+
+# Binario do app (issue #15)
+app/vault_cli
+firmware/src/vault_secret.h
