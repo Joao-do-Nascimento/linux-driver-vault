@@ -20,8 +20,8 @@ static uint8_t active_slot = 0;
 
 // Monta e envia a resposta com o mesmo cmd da requisicao.
 // 'payload' pode ser NULL quando a resposta nao tem dados.
-static void send_response(uint8_t cmd, uint8_t status, uint8_t slot,
-                          const uint8_t *payload, size_t payload_len) {
+static void send_response(uint8_t cmd, uint8_t status, uint8_t slot, const uint8_t *payload,
+                          size_t payload_len) {
   struct vault_packet tx;
   clear_packet(&tx); // bytes nao usados do payload ficam em 0x00
 
@@ -85,8 +85,7 @@ static void handle_data_command(const struct vault_packet *pkt) {
   case VAULT_CMD_READ:
     status = vault_storage_read(pkt->slot, &entry);
     if (status == VAULT_OK)
-      send_response(pkt->cmd, status, pkt->slot, (const uint8_t *)&entry,
-                    sizeof(entry));
+      send_response(pkt->cmd, status, pkt->slot, (const uint8_t *)&entry, sizeof(entry));
     else
       send_response(pkt->cmd, status, pkt->slot, NULL, 0);
     break;

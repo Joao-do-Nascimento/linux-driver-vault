@@ -13,7 +13,7 @@
 #include <string.h>
 #endif
 
-#define BAUDRATE 9600
+#define BAUDRATE 115200
 
 #define VAULT_ENTRY_LABEL_SIZE 40
 #define VAULT_ENTRY_USERNAME_SIZE 40
