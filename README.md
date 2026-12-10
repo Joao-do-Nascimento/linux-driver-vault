@@ -112,6 +112,18 @@ cd vm
 
 ## Compilação e Execução
 
+### Alvos do `make` (raiz do projeto)
+
+| Alvo | O que faz |
+| :--- | :--- |
+| `make build` | Compila driver, app e firmware de uma vez. |
+| `make clean` | Remove os artefatos do driver e o binário do app. |
+| `make driver_build` / `make driver_clean` | Compila ou limpa o módulo (`driver/build/hw_vault.ko`). |
+| `make driver_build_run` | Compila o módulo e sobe a VM. |
+| `make driver_build_run_usb` | Igual, com o passthrough USB da ESP32. |
+| `make app_build` / `make app_clean` | Compila ou remove o cliente CLI (`app/vault_cli`, estático, para rodar na VM). |
+| `make fw_build` / `make fw_upload` | Compila ou grava o firmware da ESP32 (precisa do PlatformIO). |
+
 ### 1. Compilar o Módulo do Kernel
 
 No host, dentro da pasta `driver/`:
@@ -148,6 +160,18 @@ dmesg | tail -n 5
 ```
 
 _(Para encerrar a execução do QEMU no terminal, pressione `Ctrl+A` seguido de `X`)._
+
+### 3. Rodar o Cliente CLI
+
+Compile no host com `make app_build`. Com o módulo carregado, dentro da VM:
+
+```bash
+/mnt/driver-vault/app/vault_cli status
+/mnt/driver-vault/app/vault_cli set github walancy 3   # pede a senha
+/mnt/driver-vault/app/vault_cli get 3
+```
+
+Todos os comandos estão em [`app/README.md`](app/README.md).
 
 ---
 
