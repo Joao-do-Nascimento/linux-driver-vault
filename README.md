@@ -77,7 +77,7 @@ cd vm
    tar -xf linux-6.18.65.tar.xz
    ```
 
-2. **Configurar e compilar o kernel (com suporte a 9p e USB/CH340):**
+2. **Configurar e compilar o kernel (com suporte a 9p e aos conversores USB CH340 e CP2102):**
 
    ```bash
    cd linux-6.18.65
@@ -94,7 +94,8 @@ cd vm
      --enable CONFIG_USB_XHCI_HCD \
      --enable CONFIG_USB_EHCI_HCD \
      --enable CONFIG_USB_SERIAL \
-     --module CONFIG_USB_SERIAL_CH341
+     --enable CONFIG_USB_SERIAL_CH341 \
+     --enable CONFIG_USB_SERIAL_CP210X
 
    make olddefconfig
    make -j$(nproc)
@@ -111,6 +112,18 @@ cd vm
 ---
 
 ## Compilação e Execução
+
+### Alvos do `make` (raiz do projeto)
+
+| Alvo | O que faz |
+| :--- | :--- |
+| `make build` | Compila driver, app e firmware de uma vez. |
+| `make clean` | Remove os artefatos do driver e o binário do app. |
+| `make driver_build` / `make driver_clean` | Compila ou limpa o módulo (`driver/build/hw_vault.ko`). |
+| `make driver_build_run` | Compila o módulo e sobe a VM. |
+| `make driver_build_run_usb` | Igual, com o passthrough USB da ESP32. |
+| `make app_build` / `make app_clean` | Compila ou remove o cliente CLI (`app/vault_cli`, estático, para rodar na VM). |
+| `make fw_build` / `make fw_upload` | Compila ou grava o firmware da ESP32 (precisa do PlatformIO). |
 
 ### 1. Compilar o Módulo do Kernel
 
@@ -130,8 +143,10 @@ Inicie a máquina virtual (use `--usb` quando a ESP32 estiver conectada ao host)
 ```bash
 cd vm
 ./run.sh             # Modo padrão (sem passthrough USB)
-sudo ./run.sh --usb  # Modo com passthrough da ESP32 ()
+./run.sh --usb       # Modo com passthrough da ESP32
 ```
+
+Sem `/dev/kvm` (host ARM, como Mac com Apple Silicon, ou uma VM dentro de outra), o `run.sh` usa emulação (TCG). Ele avisa no terminal; o boot continua rápido, só a execução fica mais lenta.
 
 Dentro do shell da VM, a pasta raiz do projeto estará montada em `/mnt/driver-vault`:
 
@@ -148,6 +163,49 @@ dmesg | tail -n 5
 ```
 
 _(Para encerrar a execução do QEMU no terminal, pressione `Ctrl+A` seguido de `X`)._
+
+#### Passthrough USB da ESP32
+
+O `run.sh --usb` repassa a placa do host para a VM. Por padrão ele procura os dois conversores usados nas placas da equipe; o que não estiver conectado só fica aguardando:
+
+| Conversor | ID USB | Driver no kernel da VM |
+| :--- | :--- | :--- |
+| CP2102 (Silicon Labs) | `10c4:ea60` | `CONFIG_USB_SERIAL_CP210X` |
+| CH340 (WCH) | `1a86:7523` | `CONFIG_USB_SERIAL_CH341` |
+
+Os dois drivers são compilados dentro do kernel (não como módulo), porque o initramfs BusyBox não instala módulos. Para outra placa, passe o ID mostrado pelo `lsusb` no host:
+
+```bash
+VAULT_USB_IDS="10c4:ea60" ./run.sh --usb
+```
+
+Para conferir dentro da VM:
+
+```bash
+dmesg | grep -i ttyUSB     # ex.: "cp210x converter now attached to ttyUSB0"
+ls -l /dev/ttyUSB0
+```
+
+Problemas comuns:
+
+- **Permissão do USB no host:** o QEMU precisa de leitura e escrita no `/dev/bus/usb/...` da placa. Na sessão gráfica isso já costuma vir pela ACL do usuário; se não vier, rode o `run.sh` com `sudo` ou crie uma regra udev, por exemplo `SUBSYSTEM=="usb", ATTR{idVendor}=="10c4", ATTR{idProduct}=="ea60", MODE="0666"` em `/etc/udev/rules.d/99-esp-usb.rules`.
+- **Driver do host:** o QEMU desconecta o `cp210x`/`ch341` do host ao pegar a placa, então o `/dev/ttyUSB0` some do host enquanto a VM roda e volta quando ela fecha.
+- **Placa em uso:** feche monitores seriais (`pio device monitor`, `screen`, Arduino IDE) antes de subir a VM. A placa só pode ser usada por um lado de cada vez.
+- **Host Mac com Apple Silicon:** rode dentro de uma VM Linux (ex.: UTM). Passe a placa do Mac para essa VM pelo menu USB e rode o `run.sh --usb` lá dentro.
+
+Placas testadas: ESP32 com CP2102 (Walancy), no kernel 6.18.65 com o passthrough acima.
+
+### 3. Rodar o Cliente CLI
+
+Compile no host com `make app_build`. Com o módulo carregado, dentro da VM:
+
+```bash
+/mnt/driver-vault/app/vault_cli status
+/mnt/driver-vault/app/vault_cli set github walancy 3   # pede a senha
+/mnt/driver-vault/app/vault_cli get 3
+```
+
+Todos os comandos estão em [`app/README.md`](app/README.md).
 
 ---
 

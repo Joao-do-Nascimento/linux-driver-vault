@@ -1,4 +1,9 @@
-.PHONY: driver_build driver_clean driver_build_run driver_build_run_usb fw_build fw_upload
+.PHONY: build clean driver_build driver_clean driver_build_run driver_build_run_usb fw_build fw_upload app_build app_clean
+
+# --- Tudo de uma vez ---
+build: driver_build app_build fw_build
+
+clean: driver_clean app_clean
 
 # --- Driver (Kernel Module) ---
 driver_build:
@@ -19,3 +24,11 @@ fw_build:
 
 fw_upload:
 	pio run -d firmware -t upload
+
+# --- Aplicacao (CLI em user-space) ---
+# O binario fica em app/vault_cli e aparece na VM pela pasta compartilhada (9p).
+app_build:
+	$(MAKE) -C app all
+
+app_clean:
+	$(MAKE) -C app clean

@@ -14,8 +14,9 @@
 //   2. Host -> ESP: payload = HMAC-SHA256(segredo, nonce), 32 bytes.
 //      ESP -> Host: VAULT_OK e sessao autenticada, ou VAULT_ERR_AUTH.
 //
-// O estado "autenticado" so existe na RAM: reiniciar a placa (o que acontece
-// ao abrir a serial USB, por causa do DTR/RTS) zera a sessao.
+// O estado "autenticado" so existe na RAM: reiniciar a placa zera a sessao.
+// Fechar e reabrir a serial NAO reinicia a placa (testado com CP2102 no Linux),
+// entao a sessao continua valida entre aberturas da porta.
 
 #include "vault_protocol.h"
 #include <stddef.h>

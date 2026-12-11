@@ -1,5 +1,6 @@
 #include "serial_controller.hpp"
 #include "vault_auth.h"
+#include "vault_led.h"
 #include "vault_protocol.h"
 #include "vault_storage.h"
 #include <Arduino.h>
@@ -15,7 +16,7 @@ void send_serial_packet(const struct vault_packet *pkt) {
 }
 
 // Slot ativo. A autenticacao fica em vault_auth e volta ao padrao quando a ESP
-// reinicia (abrir a serial USB reinicia a placa por causa do DTR/RTS).
+// reinicia. Fechar e reabrir a serial nao reinicia a placa.
 static uint8_t active_slot = 0;
 
 // Monta e envia a resposta com o mesmo cmd da requisicao.
@@ -34,6 +35,10 @@ static void send_response(uint8_t cmd, uint8_t status, uint8_t slot, const uint8
   tx.checksum = vault_calc_checksum(&tx);
 
   send_serial_packet(&tx);
+
+  // Toda resposta com falha vira as 3 piscadas de erro no LED.
+  if (status != VAULT_OK)
+    vault_led_error();
 }
 
 // HANDSHAKE: desafio e resposta com HMAC (ver vault_auth.h).
@@ -73,6 +78,8 @@ static void handle_data_command(const struct vault_packet *pkt) {
     return;
   }
 
+  vault_led_operation();
+
   struct vault_entry entry;
   uint8_t status;
 
@@ -110,9 +117,6 @@ void process_serial_packet(const struct vault_packet *pkt) {
     return;
   }
 
-  // Pisca/inverte o LED integrado sempre que chegar um pacote integro!
-  digitalWrite(LED_BUILTIN, !digitalRead(LED_BUILTIN));
-
   // Despacha por comando.
   switch (pkt->cmd) {
   case VAULT_CMD_HANDSHAKE:
@@ -134,6 +138,9 @@ void process_serial_packet(const struct vault_packet *pkt) {
     send_response(pkt->cmd, VAULT_ERR_INVALID, pkt->slot, NULL, 0);
     break;
   }
+
+  // O handshake pode abrir ou derrubar a sessao: o LED acompanha.
+  vault_led_set_authenticated(vault_auth_is_authenticated());
 }
 
 void handle_serial_rx() {
