@@ -1,8 +1,11 @@
 #include <linux/atomic.h>
+#include <linux/delay.h>
 #include <linux/err.h>
 #include <linux/fs.h>
+#include <linux/jiffies.h>
 #include <linux/module.h>
 #include <linux/printk.h>
+#include <linux/sched/signal.h>
 #include <linux/tty.h>
 #include <linux/uaccess.h>
 
@@ -87,6 +90,14 @@ static int vault_send_packet(const struct vault_packet *packet) {
   while (sent < total) {
     // Aritmética de ponteiro
     ssize_t written = kernel_write(hw_vault.serial_file, buf + sent, total - sent, &pos);
+
+    if (written == -EAGAIN) {
+      if (signal_pending(current))
+        return -ERESTARTSYS;
+      msleep_interruptible(5);
+      continue;
+    }
+
     if (written <= 0) {
       hw_vault.tx_errors++;
       pr_err("[HW VAULT]: Erro de envio no pacote\n");
@@ -99,13 +110,74 @@ static int vault_send_packet(const struct vault_packet *packet) {
   return 0;
 }
 
+static int vault_recv_packet(bool nonblock) {
+  unsigned long deadline = jiffies + msecs_to_jiffies(hw_vault.timeout_ms);
+  loff_t pos = 0;
+
+  while (hw_vault.rx_idx < sizeof(struct vault_packet)) {
+    uint8_t byte;
+    ssize_t n;
+    if (hw_vault.rx_idx < sizeof(uint32_t)) {
+      n = kernel_read(hw_vault.serial_file, &byte, 1, &pos);
+      uint8_t expected = (uint8_t)((VAULT_MAGIC >> (8 * hw_vault.rx_idx)) & 0xFFU);
+      if (n > 0) {
+        if (byte == expected) {
+          hw_vault.rx_buf[hw_vault.rx_idx++] = byte;
+        } else if (byte == (uint8_t)(VAULT_MAGIC & 0xFFU)) {
+          hw_vault.rx_buf[0] = byte;
+          hw_vault.rx_idx = 1;
+        } else {
+          hw_vault.rx_idx = 0;
+        }
+        continue;
+      }
+    } else {
+      n = kernel_read(hw_vault.serial_file, hw_vault.rx_buf + hw_vault.rx_idx,
+                      sizeof(struct vault_packet) - hw_vault.rx_idx, &pos);
+      if (n > 0) {
+        hw_vault.rx_idx += n;
+        continue;
+      }
+    }
+
+    // Tratativas de erro
+    if (n == -EAGAIN) {
+      if (nonblock)
+        return -EAGAIN;
+      if (signal_pending(current))
+        return -ERESTARTSYS;
+      if (time_after_eq(jiffies, deadline)) {
+        hw_vault.rx_idx = 0;
+        hw_vault.rx_errors++;
+        return -ETIMEDOUT;
+      }
+      msleep_interruptible(5);
+    } else if (n == -ERESTARTSYS || n == -EINTR)
+      return n;
+    else {
+      hw_vault.rx_idx = 0;
+      hw_vault.rx_errors++;
+      return -EIO;
+    }
+  }
+
+  hw_vault.rx_idx = 0;
+  const struct vault_packet *pkt = (const struct vault_packet *)hw_vault.rx_buf;
+  if (pkt->checksum != vault_calc_checksum(pkt)) {
+    hw_vault.rx_errors++;
+    return -EBADMSG;
+  }
+  hw_vault.rx_packets++;
+  return 0;
+}
+
 int device_open(struct inode *inode, struct file *file) {
   int ret;
 
   if (atomic_cmpxchg(&already_open, 0, 1))
     return -EBUSY;
 
-  hw_vault.serial_file = filp_open(hw_vault.port, O_RDWR | O_NOCTTY, 0);
+  hw_vault.serial_file = filp_open(hw_vault.port, O_RDWR | O_NOCTTY | O_NONBLOCK, 0);
   if (IS_ERR(hw_vault.serial_file)) {
     int err = PTR_ERR(hw_vault.serial_file);
     pr_err("[HW VAULT]: impossivel abrir; Porta: %s; Codigo de erro: %d\n", hw_vault.port, err);
@@ -114,6 +186,9 @@ int device_open(struct inode *inode, struct file *file) {
     return err;
   }
 
+  hw_vault.rx_idx = 0;
+  hw_vault.rx_ready = 0;
+  hw_vault.rx_offset = 0;
   ret = configure_serial(hw_vault.serial_file, hw_vault.baudrate);
   if (ret < 0) {
     pr_err("[HW VAULT]: impossivel abrir; Porta: %s; Codigo de erro: %d\n", hw_vault.port, ret);
@@ -140,18 +215,28 @@ int device_release(struct inode *inode, struct file *file) {
 ssize_t device_read(struct file *filp, char __user *buffer, size_t length, loff_t *offset) {
   if (!hw_vault.serial_file)
     return -ENODEV;
+  if (length == 0)
+    return 0;
 
-  size_t to_read = length;
-  char kbuf[128];
-  if (length > sizeof(kbuf))
-    to_read = sizeof(kbuf);
-  loff_t pos = 0;
-  ssize_t bytes_read = kernel_read(hw_vault.serial_file, kbuf, to_read, &pos);
-  if (bytes_read <= 0)
-    return bytes_read;
-  if (copy_to_user(buffer, kbuf, bytes_read) != 0)
+  if (hw_vault.rx_ready == 0) {
+    int ret = vault_recv_packet((filp->f_flags & O_NONBLOCK) != 0);
+    if (ret < 0)
+      return ret;
+    hw_vault.rx_ready = sizeof(struct vault_packet);
+    hw_vault.rx_offset = 0;
+  }
+
+  size_t available = hw_vault.rx_ready - hw_vault.rx_offset;
+  size_t to_copy = (length < available) ? length : available;
+  if (copy_to_user(buffer, hw_vault.rx_buf + hw_vault.rx_offset, to_copy) != 0)
     return -EFAULT;
-  return bytes_read;
+  hw_vault.rx_offset += to_copy;
+  if (hw_vault.rx_offset >= hw_vault.rx_ready) {
+    memset(hw_vault.rx_buf, 0, sizeof(hw_vault.rx_buf));
+    hw_vault.rx_ready = 0;
+    hw_vault.rx_offset = 0;
+  }
+  return to_copy;
 }
 
 ssize_t device_write(struct file *filp, const char __user *buff, size_t len, loff_t *off) {

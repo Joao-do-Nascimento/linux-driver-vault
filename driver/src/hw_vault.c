@@ -5,28 +5,40 @@
 
 #include "../include/hw_vault.h"
 #include "../common/vault_ioctl.h"
-#include "../common/vault_protocol.h"
 #include "../include/file_operations.h"
 #include <linux/cdev.h>
 #include <linux/device.h>
 #include <linux/fs.h>
 #include <linux/init.h>
 #include <linux/module.h>
+#include <linux/moduleparam.h>
 #include <linux/printk.h>
 
+static unsigned int timeout_ms = 2000;
 static char *port = "/dev/ttyUSB0";
+
 struct hw_vault_dev hw_vault;
 
 module_param(port, charp, 0444);
 MODULE_PARM_DESC(port, "Caminho onde o dispositivo irá se comunicar. Ex: /dev/ttyUSB0");
 
+module_param(timeout_ms, uint, 0644);
+MODULE_PARM_DESC(timeout_ms, "Tempo para timeout em milissegundos");
+
 static int init_hw_vault_dev(struct hw_vault_dev *vault_dev) {
   if (!port || port[0] == '\0') {
-    pr_err("PORT is NULL\n");
+    pr_err("[HW VAULT]: PORT is NULL\n");
     return -EINVAL;
   }
+
+  if (timeout_ms == 0) {
+    pr_err("[HW VAULT]: Timeout is 0\n");
+    return -EINVAL;
+  }
+
   vault_dev->baudrate = BAUDRATE;
   vault_dev->port = port;
+  vault_dev->timeout_ms = timeout_ms;
   return 0;
 }
 

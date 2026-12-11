@@ -1,6 +1,7 @@
 #ifndef HW_VAULT_H
 #define HW_VAULT_H
 
+#include "../common/vault_protocol.h"
 #include <linux/cdev.h>
 #include <linux/device.h>
 #include <linux/fs.h>
@@ -16,6 +17,13 @@ struct hw_vault_dev {
 
   // Contadores
   unsigned long tx_packets, tx_errors, rx_packets, rx_errors;
+
+  // Leitura
+  unsigned int timeout_ms;
+  uint8_t rx_buf[sizeof(struct vault_packet)];
+  size_t rx_idx;
+  size_t rx_ready;
+  size_t rx_offset;
 };
 
 extern struct hw_vault_dev hw_vault;
