@@ -74,6 +74,22 @@ static int vault_validate_packet(const struct vault_packet *packet) {
   return 0;
 }
 
+static void reset_rx_state(void) {
+  memset(hw_vault.rx_buf, 0, sizeof(hw_vault.rx_buf));
+  hw_vault.rx_idx = 0;
+  hw_vault.rx_ready = 0;
+  hw_vault.rx_offset = 0;
+}
+
+static void drain_serial_rx(struct file *filp) {
+  uint8_t trash[64];
+  loff_t pos = 0;
+  int max_loops = 64;
+  while (max_loops-- > 0 && kernel_read(filp, trash, sizeof(trash), &pos) > 0)
+    ;
+  memzero_explicit(trash, sizeof(trash));
+}
+
 static int vault_send_packet(const struct vault_packet *packet) {
   int ret;
   if (!hw_vault.serial_file)
@@ -147,7 +163,7 @@ static int vault_recv_packet(bool nonblock) {
       if (signal_pending(current))
         return -ERESTARTSYS;
       if (time_after_eq(jiffies, deadline)) {
-        hw_vault.rx_idx = 0;
+        reset_rx_state();
         hw_vault.rx_errors++;
         return -ETIMEDOUT;
       }
@@ -155,7 +171,7 @@ static int vault_recv_packet(bool nonblock) {
     } else if (n == -ERESTARTSYS || n == -EINTR)
       return n;
     else {
-      hw_vault.rx_idx = 0;
+      reset_rx_state();
       hw_vault.rx_errors++;
       return -EIO;
     }
@@ -164,6 +180,7 @@ static int vault_recv_packet(bool nonblock) {
   hw_vault.rx_idx = 0;
   const struct vault_packet *pkt = (const struct vault_packet *)hw_vault.rx_buf;
   if (pkt->checksum != vault_calc_checksum(pkt)) {
+    reset_rx_state();
     hw_vault.rx_errors++;
     return -EBADMSG;
   }
@@ -186,9 +203,7 @@ int device_open(struct inode *inode, struct file *file) {
     return err;
   }
 
-  hw_vault.rx_idx = 0;
-  hw_vault.rx_ready = 0;
-  hw_vault.rx_offset = 0;
+  reset_rx_state();
   ret = configure_serial(hw_vault.serial_file, hw_vault.baudrate);
   if (ret < 0) {
     pr_err("[HW VAULT]: impossivel abrir; Porta: %s; Codigo de erro: %d\n", hw_vault.port, ret);
@@ -197,6 +212,7 @@ int device_open(struct inode *inode, struct file *file) {
     atomic_set(&already_open, 0);
     return ret;
   };
+  drain_serial_rx(hw_vault.serial_file);
 
   pr_info("[HW VAULT]: %s aberto\n", hw_vault.port);
   return 0;
@@ -208,6 +224,7 @@ int device_release(struct inode *inode, struct file *file) {
     hw_vault.serial_file = NULL;
   }
 
+  reset_rx_state();
   atomic_set(&already_open, 0);
   return 0;
 }
@@ -232,9 +249,7 @@ ssize_t device_read(struct file *filp, char __user *buffer, size_t length, loff_
     return -EFAULT;
   hw_vault.rx_offset += to_copy;
   if (hw_vault.rx_offset >= hw_vault.rx_ready) {
-    memset(hw_vault.rx_buf, 0, sizeof(hw_vault.rx_buf));
-    hw_vault.rx_ready = 0;
-    hw_vault.rx_offset = 0;
+    reset_rx_state();
   }
   return to_copy;
 }
@@ -242,18 +257,21 @@ ssize_t device_read(struct file *filp, char __user *buffer, size_t length, loff_
 ssize_t device_write(struct file *filp, const char __user *buff, size_t len, loff_t *off) {
   struct vault_packet packet;
   int ret;
-  if (!hw_vault.serial_file)
+  if (!hw_vault.serial_file) {
     return -ENODEV;
+  }
   if (len != sizeof(struct vault_packet)) {
     pr_err("[HW VAULT]: Tamanho invalido (%zu)\n", len);
     return -EINVAL;
   }
-  if (copy_from_user(&packet, buff, sizeof(packet)) != 0)
+  if (copy_from_user(&packet, buff, sizeof(packet)) != 0) {
+    memzero_explicit(&packet, sizeof(packet));
     return -EFAULT;
+  }
   ret = vault_send_packet(&packet);
-  if (ret < 0)
-    return ret;
-  return sizeof(packet);
+  memzero_explicit(&packet, sizeof(packet));
+
+  return ret < 0 ? ret : (ssize_t)sizeof(packet);
 }
 
 const struct file_operations fops = {

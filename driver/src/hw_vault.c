@@ -22,7 +22,7 @@ struct hw_vault_dev hw_vault;
 module_param(port, charp, 0444);
 MODULE_PARM_DESC(port, "Caminho onde o dispositivo irá se comunicar. Ex: /dev/ttyUSB0");
 
-module_param(timeout_ms, uint, 0644);
+module_param(timeout_ms, uint, 0444);
 MODULE_PARM_DESC(timeout_ms, "Tempo para timeout em milissegundos");
 
 static int init_hw_vault_dev(struct hw_vault_dev *vault_dev) {
