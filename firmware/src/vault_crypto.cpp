@@ -39,8 +39,7 @@ bool vault_crypto_init() {
   return true;
 }
 
-bool vault_encrypt(const struct vault_entry *entry,
-                   uint8_t blob[VAULT_BLOB_SIZE]) {
+bool vault_encrypt(const struct vault_entry *entry, uint8_t blob[VAULT_BLOB_SIZE]) {
   if (!key_ready)
     return false;
 
@@ -60,18 +59,16 @@ bool vault_encrypt(const struct vault_entry *entry,
 
   int rc = mbedtls_gcm_setkey(&ctx, MBEDTLS_CIPHER_ID_AES, key, 256);
   if (rc == 0) {
-    rc = mbedtls_gcm_crypt_and_tag(
-        &ctx, MBEDTLS_GCM_ENCRYPT, sizeof(struct vault_entry), iv,
-        VAULT_CRYPTO_IV_SIZE, NULL, 0, (const uint8_t *)entry, cipher,
-        VAULT_CRYPTO_TAG_SIZE, tag);
+    rc = mbedtls_gcm_crypt_and_tag(&ctx, MBEDTLS_GCM_ENCRYPT, sizeof(struct vault_entry), iv,
+                                   VAULT_CRYPTO_IV_SIZE, NULL, 0, (const uint8_t *)entry, cipher,
+                                   VAULT_CRYPTO_TAG_SIZE, tag);
   }
 
   mbedtls_gcm_free(&ctx);
   return rc == 0;
 }
 
-bool vault_decrypt(const uint8_t blob[VAULT_BLOB_SIZE],
-                   struct vault_entry *entry) {
+bool vault_decrypt(const uint8_t blob[VAULT_BLOB_SIZE], struct vault_entry *entry) {
   memset(entry, 0, sizeof(*entry));
   if (!key_ready)
     return false;
@@ -87,10 +84,8 @@ bool vault_decrypt(const uint8_t blob[VAULT_BLOB_SIZE],
   if (rc == 0) {
     // Confere a tag antes de liberar o texto claro: se o dado foi adulterado,
     // retorna erro e nao entrega nada.
-    rc = mbedtls_gcm_auth_decrypt(&ctx, sizeof(struct vault_entry), iv,
-                                  VAULT_CRYPTO_IV_SIZE, NULL, 0, tag,
-                                  VAULT_CRYPTO_TAG_SIZE, cipher,
-                                  (uint8_t *)entry);
+    rc = mbedtls_gcm_auth_decrypt(&ctx, sizeof(struct vault_entry), iv, VAULT_CRYPTO_IV_SIZE, NULL,
+                                  0, tag, VAULT_CRYPTO_TAG_SIZE, cipher, (uint8_t *)entry);
   }
 
   mbedtls_gcm_free(&ctx);

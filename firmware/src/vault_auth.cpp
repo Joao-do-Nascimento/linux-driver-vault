@@ -1,5 +1,5 @@
 #include "vault_auth.h"
-#include <esp_system.h>
+#include <esp_random.h>
 #include <mbedtls/md.h>
 #include <string.h>
 
@@ -16,7 +16,9 @@ static bool authenticated = false;
 static bool challenge_pending = false;
 static uint8_t nonce[VAULT_NONCE_SIZE];
 
-bool vault_auth_is_authenticated() { return authenticated; }
+bool vault_auth_is_authenticated() {
+  return authenticated;
+}
 
 void vault_auth_reset() {
   authenticated = false;
@@ -51,9 +53,8 @@ static uint8_t check_response(const uint8_t *req) {
   challenge_pending = false;
 
   const mbedtls_md_info_t *sha256 = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
-  if (mbedtls_md_hmac(sha256, (const uint8_t *)VAULT_SECRET,
-                      strlen(VAULT_SECRET), nonce, VAULT_NONCE_SIZE,
-                      expected) != 0)
+  if (mbedtls_md_hmac(sha256, (const uint8_t *)VAULT_SECRET, strlen(VAULT_SECRET), nonce,
+                      VAULT_NONCE_SIZE, expected) != 0)
     return VAULT_ERR_INVALID;
 
   if (!equal_const_time(req, expected, VAULT_HMAC_SIZE))
@@ -63,8 +64,7 @@ static uint8_t check_response(const uint8_t *req) {
   return VAULT_OK;
 }
 
-uint8_t vault_auth_handshake(const uint8_t *req, uint8_t *resp,
-                             size_t *resp_len) {
+uint8_t vault_auth_handshake(const uint8_t *req, uint8_t *resp, size_t *resp_len) {
   *resp_len = 0;
 
   // Um novo handshake sempre derruba a sessao anterior.

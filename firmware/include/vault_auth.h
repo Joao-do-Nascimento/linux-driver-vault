@@ -34,7 +34,6 @@ void vault_auth_reset();
 // Processa um pacote de HANDSHAKE. 'req' e o payload da requisicao
 // (sizeof(vault_packet::payload) bytes). Em caso de VAULT_OK com desafio,
 // preenche 'resp' e 'resp_len' (em bytes). Retorna o status da resposta.
-uint8_t vault_auth_handshake(const uint8_t *req, uint8_t *resp,
-                             size_t *resp_len);
+uint8_t vault_auth_handshake(const uint8_t *req, uint8_t *resp, size_t *resp_len);
 
 #endif

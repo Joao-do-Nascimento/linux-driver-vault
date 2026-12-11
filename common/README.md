@@ -37,7 +37,7 @@ Ambos os headers usam `#ifdef __KERNEL__` para selecionar automaticamente os cab
 ### 2.1 Transporte e Convenções
 
 - **Interface UART:** 8N1 (8 bits de dados, sem paridade, 1 stop bit), **modo raw** (sem tradução de `\r`/`\n`, sem controle de fluxo por software nem eco).
-- **Baudrate:** definido em `BAUDRATE` (atualmente `9600` para testes iniciais; previsto `115200` ao configurar `termios`).
+- **Baudrate:** definido em `BAUDRATE` (atualmente `115200`).
 - **Ordem de bytes (Endianness):** **little-endian** em todos os campos multibyte (`magic`, `checksum` e campos internos de resposta), nativo tanto em `x86_64` quanto na ESP32 (Xtensa).
 - **Modelo de comunicação:** **Mestre-Escravo (*Request → Response*)** — o Driver envia uma requisição fixa de **346 bytes** e a ESP32 responde com um pacote de **346 bytes**. O firmware nunca transmite frames não solicitados em operação normal.
 - **Handshake (desafio e resposta):** em dois passos, usando `VAULT_CMD_HANDSHAKE` nos dois (detalhes na seção 2.9). Qualquer comando protegido enviado antes do handshake retorna `VAULT_ERR_AUTH`.
@@ -180,7 +180,7 @@ Regras:
 - `SET_SLOT`, `WRITE`, `READ`, `DELETE` e `CLEAR` exigem sessão autenticada. `HANDSHAKE`, `STATUS` e pacotes com checksum errado não exigem.
 - O driver (issue #4) só deve liberar `WRITE`/`READ` depois do handshake concluído.
 
-**Segredo:** é uma constante de build, definida em `firmware/src/vault_secret.h` (ignorado pelo git; o modelo é `vault_secret.example.h`). O host precisa usar o mesmo valor. Nenhum segredo real é commitado.
+**Segredo:** é uma constante de build, definida em `firmware/include/vault_secret.h` (ignorado pelo git; o modelo é `vault_secret.example.h`). O host precisa usar o mesmo valor. Nenhum segredo real é commitado.
 
 ---
 

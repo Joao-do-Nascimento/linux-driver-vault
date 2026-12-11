@@ -11,7 +11,7 @@ make fw_build    # compila
 make fw_upload   # grava na placa conectada
 ```
 
-O segredo do handshake fica em `src/vault_secret.h`, que não vai para o git. Copie `src/vault_secret.example.h` para esse nome e troque o valor. Sem ele, o build usa o segredo de exemplo e mostra um aviso.
+O segredo do handshake fica em `include/vault_secret.h`, que não vai para o git. Copie `include/vault_secret.example.h` para esse nome e troque o valor. Sem ele, o build usa o segredo de exemplo e mostra um aviso.
 
 ## Módulos
 
@@ -19,10 +19,12 @@ O segredo do handshake fica em `src/vault_secret.h`, que não vai para o git. Co
 | :--- | :--- |
 | `src/main.cpp` | `setup()` e `loop()`: inicia a cifra, a sessão e o LED, e roda o parser e o LED a cada volta. |
 | `src/serial_controller.cpp` | Parser de pacotes (sincroniza no `VAULT_MAGIC`, confere o CRC) e despacho dos comandos. |
-| `src/vault_auth.*` | Handshake por desafio e resposta com HMAC-SHA256. |
-| `src/vault_crypto.*` | Cifra e decifra as credenciais com a chave AES guardada na NVS. |
-| `src/vault_storage.*` | Slots na NVS, sempre com o blob cifrado. |
-| `src/vault_led.*` | Padrões do LED por estado. |
+| `vault_auth` | Handshake por desafio e resposta com HMAC-SHA256. |
+| `vault_crypto` | Cifra e decifra as credenciais com a chave AES guardada na NVS. |
+| `vault_storage` | Slots na NVS, sempre com o blob cifrado. |
+| `vault_led` | Padrões do LED por estado. |
+
+Os headers (`.h`) ficam em `include/` e as implementações (`.cpp`) em `src/`.
 
 ## Sinalização por LED
 

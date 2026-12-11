@@ -18,8 +18,7 @@
 #define VAULT_CRYPTO_TAG_SIZE 16
 
 // Tamanho total do blob cifrado de uma vault_entry.
-#define VAULT_BLOB_SIZE                                                        \
-  (VAULT_CRYPTO_IV_SIZE + VAULT_CRYPTO_TAG_SIZE + sizeof(struct vault_entry))
+#define VAULT_BLOB_SIZE (VAULT_CRYPTO_IV_SIZE + VAULT_CRYPTO_TAG_SIZE + sizeof(struct vault_entry))
 
 // Carrega a chave da NVS. Na primeira inicializacao, gera uma nova com
 // esp_random() e grava. Retorna false se a NVS falhar.
