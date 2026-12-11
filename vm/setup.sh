@@ -125,7 +125,8 @@ if [[ "$REBUILD_KERNEL" == true || ! -f "$KERNEL_DIR/arch/x86/boot/bzImage" || !
       --enable CONFIG_USB_XHCI_HCD \
       --enable CONFIG_USB_EHCI_HCD \
       --enable CONFIG_USB_SERIAL \
-      --module CONFIG_USB_SERIAL_CH341
+      --enable CONFIG_USB_SERIAL_CH341 \
+      --enable CONFIG_USB_SERIAL_CP210X
 
     make olddefconfig
     make -j"$(nproc)"
@@ -147,7 +148,7 @@ mount -t devtmpfs none /dev
 mkdir -p /mnt/driver-vault
 mount -t 9p -o trans=virtio,version=9p2000.L vault_share /mnt/driver-vault
 if [ -f /mnt/driver-vault/driver/build/hw_vault.ko ]; then
-  #insmod /mnt/driver-vault/driver/build/hw_vault.ko || true
+  echo "Para carregar o driver: insmod /mnt/driver-vault/driver/build/hw_vault.ko"
 fi
 
 echo "=== VM Kernel ${LINUX_VERSION} pronta! Projeto em /mnt/driver-vault ==="
