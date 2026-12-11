@@ -45,9 +45,9 @@ Para testar com outro dispositivo, defina `VAULT_DEVICE` (padrão `/dev/hw_vault
 
 ## Comportamento
 
-- **Handshake automático:** abrir `/dev/hw_vault` reabre a serial, e isso reinicia a ESP e derruba a sessão. Por isso `slot`, `set`, `get`, `rm` e `clear` fazem o handshake antes da operação, no mesmo descritor. `status` não exige sessão.
+- **Handshake automático:** o CLI não sabe se a ESP já tem uma sessão aberta (ela continua entre aberturas da porta e cai quando a placa reinicia). Por isso `slot`, `set`, `get`, `rm` e `clear` fazem o handshake antes da operação, no mesmo descritor. `status` não exige sessão.
 - **Slot no `set`:** `VAULT_IOC_WRITE_ENTRY` grava no slot ativo. Com o slot no comando, o `set` seleciona o slot antes de gravar.
-- **Validação antes de abrir:** slot fora de `0..15`, serviço ou usuário com 40 caracteres ou mais e `clear` sem confirmação são recusados antes de tocar no dispositivo.
+- **Validação antes de abrir:** slot fora de `0..15`, serviço ou usuário com 40 caracteres ou mais e `clear` sem confirmação são recusados antes de abrir o dispositivo.
 - **Senha:** nunca vai por argumento (apareceria no `ps`). Em um terminal é lida sem eco; fora dele, vem da primeira linha do stdin. Aceita até 255 caracteres. O buffer da senha e o da credencial lida são zerados depois do uso, e nada é registrado em log.
 
 ## Erros
@@ -56,7 +56,9 @@ As mensagens saem em `stderr` com o `errno` traduzido e o texto de `strerror`:
 
 | `errno` | Mensagem |
 | :--- | :--- |
-| `ENOENT` ao abrir | `/dev/hw_vault` não existe: o módulo está carregado? |
+| `ENOENT` ao abrir, sem `/dev/hw_vault` | `/dev/hw_vault` não existe: o módulo está carregado? |
+| `ENOENT`/`ENODEV` ao abrir, com `/dev/hw_vault` | porta serial da ESP não encontrada: a placa está conectada? |
+| `EACCES` ao abrir, com `/dev/hw_vault` acessível | sem permissão na porta serial da ESP (grupo `dialout`) |
 | `EBUSY` | dispositivo ocupado por outro processo |
 | `ENODEV` | ESP ausente: a porta serial não está aberta |
 | `ETIMEDOUT` | a ESP não respondeu a tempo |

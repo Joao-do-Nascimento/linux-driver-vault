@@ -16,7 +16,7 @@ void send_serial_packet(const struct vault_packet *pkt) {
 }
 
 // Slot ativo. A autenticacao fica em vault_auth e volta ao padrao quando a ESP
-// reinicia (abrir a serial USB reinicia a placa por causa do DTR/RTS).
+// reinicia. Fechar e reabrir a serial nao reinicia a placa.
 static uint8_t active_slot = 0;
 
 // Monta e envia a resposta com o mesmo cmd da requisicao.

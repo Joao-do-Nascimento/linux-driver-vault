@@ -176,7 +176,7 @@ Autenticação por **desafio e resposta** com **HMAC-SHA256** e um **segredo com
 
 Regras:
 - Um novo `HANDSHAKE` sempre derruba a sessão anterior.
-- O estado "autenticado" fica só na RAM da ESP32. Reiniciar a placa zera a sessão, e abrir a serial USB reinicia a placa (DTR/RTS). O driver deve refazer o handshake sempre que abrir a porta.
+- O estado "autenticado" fica só na RAM da ESP32. Reiniciar a placa zera a sessão, mas fechar e reabrir a serial **não** reinicia a placa (testado com CP2102 no Linux): a sessão continua válida entre aberturas da porta. O driver não deve supor que a sessão está aberta nem fechada; o seguro é refazer o handshake ao abrir e derrubar a sessão ao fechar (um `HANDSHAKE` de passo 1 derruba a sessão atual).
 - `SET_SLOT`, `WRITE`, `READ`, `DELETE` e `CLEAR` exigem sessão autenticada. `HANDSHAKE`, `STATUS` e pacotes com checksum errado não exigem.
 - O driver (issue #4) só deve liberar `WRITE`/`READ` depois do handshake concluído.
 

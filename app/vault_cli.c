@@ -211,8 +211,20 @@ static int open_device(void) {
   fd = open(path, O_RDWR);
   if (fd < 0) {
     int err = errno;
-    if (err == ENOENT)
+    /*
+     * O driver abre a porta serial dentro do open() e repassa o erro dela.
+     * Se o /dev/hw_vault existe e e acessivel, o erro veio da porta da ESP.
+     */
+    int dev_ok = access(path, R_OK | W_OK) == 0;
+
+    if ((err == ENOENT || err == ENODEV) && dev_ok)
+      fprintf(stderr, "%s: porta serial da ESP nao encontrada: a placa esta conectada?\n", prog);
+    else if (err == ENOENT)
       fprintf(stderr, "%s: %s nao existe: o modulo hw_vault esta carregado?\n", prog, path);
+    else if (err == EACCES && dev_ok)
+      fprintf(stderr,
+              "%s: sem permissao na porta serial da ESP (o usuario esta no grupo dialout?)\n",
+              prog);
     else if (err == EACCES)
       fprintf(stderr, "%s: sem permissao para abrir %s\n", prog, path);
     else
@@ -222,8 +234,9 @@ static int open_device(void) {
 }
 
 /*
- * Abrir o dispositivo reabre a serial, o que reinicia a ESP e derruba a
- * sessao. Por isso os comandos protegidos sempre autenticam antes.
+ * O CLI nao sabe se a ESP ja tem sessao aberta (ela continua entre aberturas
+ * da porta e cai se a placa reiniciar). Por isso os comandos protegidos sempre
+ * autenticam antes; um handshake novo tambem substitui a sessao anterior.
  */
 static int do_handshake(int fd) {
   if (ioctl(fd, VAULT_IOC_HANDSHAKE) < 0) {
@@ -242,7 +255,7 @@ static int do_set_slot(int fd, uint8_t slot) {
 }
 
 /* ------------------------------------------------------------------------ */
-/* Validacao (antes de abrir o dispositivo, que reinicia a ESP)            */
+/* Validacao (antes de abrir o dispositivo e tocar na ESP)                 */
 /* ------------------------------------------------------------------------ */
 
 static int check_slot_arg(int argc, char **argv) {
@@ -525,7 +538,7 @@ int main(int argc, char **argv) {
     return EXIT_USAGE;
   }
 
-  /* Abrir o dispositivo reinicia a ESP: so abre com argumentos validos. */
+  /* So abre o dispositivo (e fala com a ESP) com argumentos validos. */
   if (cmd->check && cmd->check(nargs, argv + 2) < 0)
     return EXIT_FAIL;
 
