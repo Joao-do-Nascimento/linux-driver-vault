@@ -45,8 +45,9 @@ Para testar com outro dispositivo, defina `VAULT_DEVICE` (padrão `/dev/hw_vault
 
 ## Comportamento
 
-- **Handshake automático:** o CLI não sabe se a ESP já tem uma sessão aberta (ela continua entre aberturas da porta e cai quando a placa reinicia). Por isso `slot`, `set`, `get`, `rm` e `clear` fazem o handshake antes da operação, no mesmo descritor. `status` não exige sessão.
-- **Slot no `set`:** `VAULT_IOC_WRITE_ENTRY` grava no slot ativo. Com o slot no comando, o `set` seleciona o slot antes de gravar.
+- **Handshake automático:** o driver encerra a sessão com a ESP a cada `open` e a cada `close`. Por isso `slot`, `set`, `get`, `rm` e `clear` fazem o handshake (`VAULT_IOC_HANDSHAKE`) antes da operação, no mesmo descritor. `status` não exige sessão e, pelo mesmo motivo, sempre mostra "autenticado: nao".
+- **Slot no `set`:** `VAULT_IOC_WRITE_ENTRY` grava no slot ativo. Com o slot no comando, o `set` seleciona o slot antes de gravar. Sem ele, grava no slot ativo do driver, que continua entre um comando e outro (`vault_cli slot 5` e depois `vault_cli set email walancy` grava no 5).
+- **`stats`:** só mostra o conteúdo de `/proc/hw_vault` (estado do driver e estatísticas). Não precisa de sessão nem da placa.
 - **Validação antes de abrir:** slot fora de `0..15`, serviço ou usuário com 40 caracteres ou mais e `clear` sem confirmação são recusados antes de abrir o dispositivo.
 - **Senha:** nunca vai por argumento (apareceria no `ps`). Em um terminal é lida sem eco; fora dele, vem da primeira linha do stdin. Aceita até 255 caracteres. O buffer da senha e o da credencial lida são zerados depois do uso, e nada é registrado em log.
 
@@ -64,10 +65,10 @@ As mensagens saem em `stderr` com o `errno` traduzido e o texto de `strerror`:
 | `ETIMEDOUT` | a ESP não respondeu a tempo |
 | `EIO` | falha de comunicação com a ESP |
 | `EBADMSG` | pacote corrompido (checksum inválido) |
-| `EACCES` | autenticação recusada pela ESP |
+| `EACCES` | autenticação recusada pela ESP (o segredo do firmware é diferente do parâmetro `secret=` do driver) |
 | `ENOENT` em `get`/`rm` | slot vazio |
 | `ENOSPC` | sem espaço no cofre |
 | `EINVAL` | argumento inválido |
-| `ENOTTY` | ioctl não suportado pelo driver |
+| `ENOTTY` | ioctl não suportado pelo driver (driver antigo ou outro dispositivo em `VAULT_DEVICE`) |
 
 Códigos de saída: `0` sucesso, `1` falha na operação, `2` uso incorreto.

@@ -176,11 +176,11 @@ Autenticação por **desafio e resposta** com **HMAC-SHA256** e um **segredo com
 
 Regras:
 - Um novo `HANDSHAKE` sempre derruba a sessão anterior.
-- O estado "autenticado" fica só na RAM da ESP32. Reiniciar a placa zera a sessão, mas fechar e reabrir a serial **não** reinicia a placa (testado com CP2102 no Linux): a sessão continua válida entre aberturas da porta. O driver não deve supor que a sessão está aberta nem fechada; o seguro é refazer o handshake ao abrir e derrubar a sessão ao fechar (um `HANDSHAKE` de passo 1 derruba a sessão atual).
+- O estado "autenticado" fica só na RAM da ESP32. Reiniciar a placa zera a sessão, mas fechar e reabrir a serial **não** reinicia a placa (testado com CP2102 no Linux). Por isso o driver manda um `HANDSHAKE` de passo 1 (que derruba a sessão atual) a cada `open` e a cada `close` de `/dev/hw_vault`: nenhum programa herda a sessão de outro.
 - `SET_SLOT`, `WRITE`, `READ`, `DELETE` e `CLEAR` exigem sessão autenticada. `HANDSHAKE`, `STATUS` e pacotes com checksum errado não exigem.
-- O driver (issue #4) só deve liberar `WRITE`/`READ` depois do handshake concluído.
+- Pelo `ioctl`, o driver faz o handshake sozinho (`VAULT_IOC_HANDSHAKE`, com a crypto API do kernel e o parâmetro `secret=`) e só libera as operações depois dele; antes, devolve `-EACCES`.
 
-**Segredo:** é uma constante de build, definida em `firmware/include/vault_secret.h` (ignorado pelo git; o modelo é `vault_secret.example.h`). O host precisa usar o mesmo valor. Nenhum segredo real é commitado.
+**Segredo:** no firmware é uma constante de build, definida em `firmware/include/vault_secret.h` (ignorado pelo git; o modelo é `vault_secret.example.h`). No driver é o parâmetro `secret=` do módulo (padrão: o segredo de exemplo). Os dois precisam ser iguais. Nenhum segredo real é commitado.
 
 ---
 
