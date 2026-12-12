@@ -32,6 +32,7 @@ driver-vault/
 │   ├── src/            # Arquivos fonte (.c)
 │   └── build/          # Artefatos de compilação gerados pelo kbuild (ignorado no Git)
 ├── firmware/           # Código-fonte do firmware da ESP32
+├── tests/              # Roteiro de testes, testes automáticos e evidências
 └── vm/                 # Scripts de inicialização da VM QEMU e rootfs mínimo
     ├── initramfs/      # Script /init do BusyBox
     ├── build-rootfs.sh # Empacotamento do initramfs.cpio.gz
@@ -123,6 +124,7 @@ cd vm
 | `make driver_build_run` | Compila o módulo e sobe a VM. |
 | `make driver_build_run_usb` | Igual, com o passthrough USB da ESP32. |
 | `make app_build` / `make app_clean` | Compila ou remove o cliente CLI (`app/vault_cli`, estático, para rodar na VM). |
+| `make tests_build` / `make tests_clean` | Compila ou remove os testes automáticos (`tests/`, estáticos, para rodar na VM; precisa de um Linux x86_64). |
 | `make fw_build` / `make fw_upload` | Compila ou grava o firmware da ESP32 (precisa do PlatformIO). |
 
 ### 1. Compilar o Módulo do Kernel
@@ -206,6 +208,16 @@ Compile no host com `make app_build`. Com o módulo carregado, dentro da VM:
 ```
 
 Todos os comandos estão em [`app/README.md`](app/README.md).
+
+### 4. Rodar os Testes
+
+Compile no host com `make driver_build app_build tests_build`, suba a VM com `make driver_build_run_usb` e, dentro dela:
+
+```bash
+sh /mnt/driver-vault/tests/run.sh
+```
+
+Os logs ficam em `tests/evidencias/<data>/`. O roteiro com cada caso, o resultado esperado e o obtido está em [`tests/README.md`](tests/README.md).
 
 ---
 

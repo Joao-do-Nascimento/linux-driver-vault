@@ -1,0 +1,25 @@
+-- validacao de argumentos (antes de abrir o dispositivo)
+[OK ] vault_cli get 99 -> exit=1 | vault_cli: slot invalido '99' (use 0 a 15)
+[OK ] vault_cli slot 16 -> exit=1 | vault_cli: slot invalido '16' (use 0 a 15)
+[OK ] vault_cli comando-errado -> exit=2 | vault_cli: comando desconhecido 'comando-errado'
+[OK ] vault_cli clear -> exit=1 | vault_cli: use 'clear --yes' fora de um terminal
+-- operacoes
+[OK ] vault_cli clear --yes -> exit=0 | Cofre limpo.
+[OK ] vault_cli set github walancy 3 -> exit=0 | Credencial de 'github' gravada no slot 3.
+[OK ] vault_cli get 3 -> exit=0 | senha   : senha-teste
+[OK ] vault_cli get 4 -> exit=1 | vault_cli: ler: slot vazio (No such file or directory)
+[OK ] vault_cli slot 5 -> exit=0 | Slot ativo: 5
+[OK ] vault_cli set email walancy -> exit=0 | Credencial de 'email' gravada no slot ativo.
+[OK ] vault_cli status -> exit=0 | slot ativo    : 5
+[OK ] vault_cli status -> exit=0 | slots ocupados: 3 5 (2 de 16)
+[OK ] vault_cli get 5 -> exit=0 | senha   : outra-senha
+[OK ] vault_cli rm 5 -> exit=0 | Slot 5 removido.
+[OK ] vault_cli rm 5 -> exit=1 | vault_cli: remover: slot vazio (No such file or directory)
+[OK ] vault_cli clear --yes -> exit=0 | Cofre limpo.
+[OK ] vault_cli status -> exit=0 | slots ocupados: nenhum (0 de 16)
+-- dispositivo ocupado
+[OK ] vault_cli status -> exit=1 | vault_cli: /dev/hw_vault: dispositivo ocupado por outro processo (Device or resource busy)
+-- estatisticas (pendente: #6)
+[OK ] vault_cli stats -> exit=1 | vault_cli: /proc/hw_vault nao existe: o modulo hw_vault esta carregado?
+-- segredo errado no driver
+[OK ] vault_cli get 3 -> exit=1 | vault_cli: handshake: autenticacao recusada pela ESP (Permission denied)
