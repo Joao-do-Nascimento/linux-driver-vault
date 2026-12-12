@@ -1,6 +1,6 @@
 obj-m += hw_vault.o
 ccflags-y += -I$(src)/../common
-hw_vault-y := src/hw_vault.o src/file_operations.o
+hw_vault-y := src/hw_vault.o src/file_operations.o src/vault_monitor.o
 
 KDIR := $(CURDIR)/../vm/linux-6.18.65
 PWD := $(CURDIR)

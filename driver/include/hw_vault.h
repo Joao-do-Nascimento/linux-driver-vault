@@ -5,6 +5,7 @@
 #include <linux/cdev.h>
 #include <linux/device.h>
 #include <linux/fs.h>
+#include <linux/mutex.h>
 
 struct hw_vault_dev {
   unsigned int baudrate;
@@ -24,6 +25,11 @@ struct hw_vault_dev {
   size_t rx_idx;
   size_t rx_ready;
   size_t rx_offset;
+
+  // Sessão
+  char *secret;
+  uint8_t authenticated;
+  uint8_t active_slot;
 };
 
 extern struct hw_vault_dev hw_vault;
