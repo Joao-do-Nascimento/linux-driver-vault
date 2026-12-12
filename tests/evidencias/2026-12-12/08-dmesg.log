@@ -1,0 +1,21 @@
+[   69.065907] [HW VAULT]: /dev/ttyUSB0 aberto
+[   69.412819] [HW VAULT]: /dev/ttyUSB0 aberto
+[   69.480369] [HW VAULT]: impossivel abrir; Porta: /dev/ttyUSB0; Codigo de erro: -16
+[   69.878258] [HW VAULT]: Goodbye!!
+[   69.933891] [HW VAULT]: MAJOR 247, MINOR 0
+[   69.933960] [HW VAULT]: MAGIC 1447842865
+[   70.122991] [HW VAULT]: /dev/ttyUSB0 aberto
+[   70.444806] [HW VAULT]: Goodbye!!
+[   70.497045] [HW VAULT]: MAJOR 247, MINOR 0
+[   70.497108] [HW VAULT]: MAGIC 1447842865
+[   70.619414] [HW VAULT]: impossivel abrir; Porta: /dev/ttyUSB-ausente; Codigo de erro: -2
+[   70.745412] [HW VAULT]: impossivel abrir; Porta: /dev/ttyUSB-ausente; Codigo de erro: -2
+[   70.808616] [HW VAULT]: estatisticas zeradas
+[   70.827378] [HW VAULT]: timeout_ms=500
+[   70.840507] [HW VAULT]: slot ativo=4
+[   70.993545] [HW VAULT]: Goodbye!!
+[   71.095544] [HW VAULT]: MAJOR 247, MINOR 0
+[   71.095620] [HW VAULT]: MAGIC 1447842865
+[   71.185817] [HW VAULT]: impossivel abrir; Porta: /dev/ttyUSB-ausente; Codigo de erro: -2
+[   71.260995] [HW VAULT]: Goodbye!!
+Oops/BUG/WARNING no dmesg: 0

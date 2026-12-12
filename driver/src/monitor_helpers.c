@@ -116,6 +116,7 @@ int vault_send_packet(const struct vault_packet *packet) {
       return -EIO;
     }
     sent += written;
+    atomic64_add(written, &hw_vault.stats.tx_bytes);
   }
 
   hw_vault.tx_packets++;
@@ -131,6 +132,8 @@ int vault_recv_packet(bool nonblock) {
     ssize_t n;
     if (hw_vault.rx_idx < sizeof(uint32_t)) {
       n = kernel_read(hw_vault.serial_file, &byte, 1, &pos);
+      if (n > 0)
+        atomic64_add(n, &hw_vault.stats.rx_bytes);
       uint8_t expected = (uint8_t)((VAULT_MAGIC >> (8 * hw_vault.rx_idx)) & 0xFFU);
       if (n > 0) {
         if (byte == expected) {
@@ -147,6 +150,7 @@ int vault_recv_packet(bool nonblock) {
       n = kernel_read(hw_vault.serial_file, hw_vault.rx_buf + hw_vault.rx_idx,
                       sizeof(struct vault_packet) - hw_vault.rx_idx, &pos);
       if (n > 0) {
+        atomic64_add(n, &hw_vault.stats.rx_bytes);
         hw_vault.rx_idx += n;
         continue;
       }
@@ -161,6 +165,7 @@ int vault_recv_packet(bool nonblock) {
       if (time_after_eq(jiffies, deadline)) {
         reset_rx_state();
         hw_vault.rx_errors++;
+        atomic64_inc(&hw_vault.stats.timeouts);
         return -ETIMEDOUT;
       }
       msleep_interruptible(5);

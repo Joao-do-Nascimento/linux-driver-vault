@@ -7,6 +7,7 @@
 #include "../include/hw_vault.h"
 #include "../include/ioctl_operations.h"
 #include "../include/vault_monitor.h"
+#include "../include/vault_stats.h"
 
 static int vault_status_to_errno(uint8_t st) {
   switch (st) {
@@ -51,6 +52,8 @@ static int ioctl_simple_slot_cmd(enum VAULT_COMMAND cmd, unsigned long arg, bool
   ret = vault_status_to_errno(resp.status);
   if (ret == 0 && update_active)
     hw_vault.active_slot = slot;
+  if (ret == 0 && cmd == VAULT_CMD_DELETE)
+    hw_vault.occupied_mask &= ~(1U << slot);
   return ret;
 }
 
@@ -72,6 +75,8 @@ static int ioctl_write_entry(unsigned long arg) {
   ret = vault_monitor_transact(&req, &resp);
   if (ret == 0)
     ret = vault_status_to_errno(resp.status);
+  if (ret == 0)
+    hw_vault.occupied_mask |= 1U << req.slot;
 
   memzero_explicit(&entry, sizeof(entry));
   memzero_explicit(&req, sizeof(req));
@@ -110,7 +115,13 @@ static int ioctl_clear(void) {
 
   build_packet(&req, VAULT_CMD_CLEAR, VAULT_OK, 0, NULL);
   ret = vault_monitor_transact(&req, &resp);
-  return ret < 0 ? ret : vault_status_to_errno(resp.status);
+  if (ret == 0)
+    ret = vault_status_to_errno(resp.status);
+  if (ret == 0) {
+    hw_vault.occupied_mask = 0;
+    hw_vault.occupied_known = 1;
+  }
+  return ret;
 }
 
 static int ioctl_status(unsigned long arg) {
@@ -131,15 +142,15 @@ static int ioctl_status(unsigned long arg) {
   st.authenticated = hw_vault.authenticated;
   st.active_slot = hw_vault.active_slot; /* o slot que o WRITE_ENTRY vai usar */
   memcpy(&st.occupied_mask, resp.payload, sizeof(st.occupied_mask));
+  hw_vault.occupied_mask = st.occupied_mask;
+  hw_vault.occupied_known = 1;
 
   if (copy_to_user((void __user *)arg, &st, sizeof(st)) != 0)
     return -EFAULT;
   return 0;
 }
 
-long device_ioctl(struct file *filp, unsigned int cmd, unsigned long arg) {
-  (void)filp;
-
+static long ioctl_dispatch(unsigned int cmd, unsigned long arg) {
   if (_IOC_TYPE(cmd) != VAULT_IOC_MAGIC || _IOC_NR(cmd) == 0 || _IOC_NR(cmd) > VAULT_IOC_MAXNR)
     return -ENOTTY;
 
@@ -161,4 +172,13 @@ long device_ioctl(struct file *filp, unsigned int cmd, unsigned long arg) {
   default:
     return -ENOTTY;
   }
+}
+
+long device_ioctl(struct file *filp, unsigned int cmd, unsigned long arg) {
+  long ret;
+
+  (void)filp;
+  ret = ioctl_dispatch(cmd, arg);
+  vault_stats_op(&hw_vault.stats.ioctls, ret);
+  return ret;
 }

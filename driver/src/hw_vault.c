@@ -7,6 +7,7 @@
 #include "../common/vault_ioctl.h"
 #include "../include/file_operations.h"
 #include "../include/vault_monitor.h"
+#include "../include/vault_proc.h"
 #include <linux/cdev.h>
 #include <linux/device.h>
 #include <linux/fs.h>
@@ -88,10 +89,18 @@ static int __init hw_vault_init(void) {
     goto err_class;
   }
 
+  ret = vault_proc_init();
+  if (ret < 0) {
+    pr_err("[HW VAULT]: falha ao criar /proc/hw_vault (%d)\n", ret);
+    goto err_device;
+  }
+
   pr_info("[HW VAULT]: MAJOR %d, MINOR %d\n", MAJOR(hw_vault.num), MINOR(hw_vault.num));
   pr_info("[HW VAULT]: MAGIC %d\n", VAULT_MAGIC);
   return 0;
 
+err_device:
+  device_destroy(hw_vault.class, hw_vault.num);
 err_class:
   class_destroy(hw_vault.class);
 err_cdev:
@@ -104,6 +113,7 @@ err_chrdev:
 }
 
 static void __exit hw_vault_exit(void) {
+  vault_proc_exit();
   device_destroy(hw_vault.class, hw_vault.num);
   class_destroy(hw_vault.class);
   cdev_del(&hw_vault.cdev);

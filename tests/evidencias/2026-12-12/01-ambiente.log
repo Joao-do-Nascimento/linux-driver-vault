@@ -1,7 +1,7 @@
 kernel: 6.18.65
-data: Sat Dec 12 20:40:04 UTC 2026
+data: Sat Dec 12 22:40:39 UTC 2026
 parm=timeout_ms:Tempo para timeout em milissegundos
 parm=port:Caminho onde o dispositivo ir
 parm=secret:Segredo
 vermagic=6.18.65 SMP preempt mod_unload 
-crw-------    1 0        0         188,   0 Dec 11 18:15 /dev/ttyUSB0
+crw-------    1 0        0         188,   0 Dec 11 19:20 /dev/ttyUSB0

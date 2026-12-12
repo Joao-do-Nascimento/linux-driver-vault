@@ -34,6 +34,18 @@ static void esp_logout_locked(void) {
   memzero_explicit(&pkt, sizeof(pkt));
 }
 
+bool vault_monitor_in_use(void) {
+  return atomic_read(&already_open) != 0;
+}
+
+int vault_monitor_lock(void) {
+  return mutex_lock_interruptible(&monitor_lock) ? -ERESTARTSYS : 0;
+}
+
+void vault_monitor_unlock(void) {
+  mutex_unlock(&monitor_lock);
+}
+
 void vault_monitor_init(void) {
   mutex_init(&monitor_lock);
 }

@@ -50,7 +50,7 @@ Resultado obtido na rodada de 2026-12-12, com o kernel 6.18.65 na VM QEMU e a ES
 
 | # | Caso | Passos | Esperado | Obtido | Evidência |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Carregar e descarregar o módulo | `insmod` e `rmmod` 20 vezes seguidas | 20/20 sem erro; nada sobra em `/dev/hw_vault`, `/sys/class/hw_vault` e `/sys/module/hw_vault` | 20/20, nada sobrou | `02-modulo.log` |
+| 1 | Carregar e descarregar o módulo | `insmod` e `rmmod` 20 vezes seguidas | 20/20 sem erro; nada sobra em `/dev/hw_vault`, `/sys/class/hw_vault`, `/sys/module/hw_vault` e `/proc/hw_vault` | 20/20, nada sobrou | `02-modulo.log` |
 | 2 | `open` duplo | Abrir `/dev/hw_vault` duas vezes | O segundo `open` falha com `EBUSY` | `EBUSY` | `04-esp.log` |
 | 3 | Validação do `write` | Enviar pacote com tamanho, checksum, magic, slot (20) ou comando (9) inválido | O driver recusa com `EINVAL` sem mandar para a ESP | `EINVAL` nos 5 casos | `04-esp.log` |
 | 4 | Operação sem login | `READ` e `SET_SLOT` antes do handshake | `ERR_AUTH` | `ERR_AUTH` | `04-esp.log` |
@@ -70,18 +70,16 @@ Resultado obtido na rodada de 2026-12-12, com o kernel 6.18.65 na VM QEMU e a ES
 | 18 | Logout ao abrir | Abrir `/dev/hw_vault` e ver o que chega na ESP falsa | Um `HANDSHAKE` com payload zerado (encerra sessão antiga) | Igual ao esperado | `03-leitura.log` |
 | 19 | Sinal durante a leitura | `SIGALRM` depois de 0,3 s com `timeout_ms=10000` | O `read()` volta com `EINTR` na hora | `EINTR` em 0,30 s | `03-leitura.log` |
 | 20 | `O_NONBLOCK` | Ler sem dados; ler com meio pacote; ler depois do resto | `EAGAIN`, `EAGAIN` e o pacote inteiro | Igual ao esperado | `03-leitura.log` |
-| 21 | ESP desconectada | Carregar o módulo com `port=` de uma porta que não existe e rodar `vault_cli status` | O app explica que a porta serial da ESP não foi encontrada | Igual ao esperado | `06-esp-ausente.log` |
+| 21 | ESP desconectada | Carregar o módulo com `port=` de uma porta que não existe e rodar `vault_cli status` | O app explica que a porta serial da ESP não foi encontrada | Igual ao esperado | `07-esp-ausente.log` |
 | 22 | Validação de argumentos no app | `vault_cli get 99`, `slot 16`, comando desconhecido, `clear` fora de um terminal | Mensagem clara e código de saída 1 (ou 2 para comando desconhecido) | Igual ao esperado | `05-app.log` |
 | 23 | Operações pelo app | `clear --yes`, `set` (senha pelo stdin), `get`, `get` de slot vazio, `slot 5` e depois `set` sem slot, `status`, `rm` duas vezes | Cada operação funciona; o `set` sem slot grava no slot escolhido no comando anterior; slot vazio dá "slot vazio" | Igual ao esperado | `05-app.log` |
 | 24 | Cada `ioctl`, incluindo comando inválido e argumento inválido | Número inexistente, magic de outro driver, `READ_ENTRY` antes do `VAULT_IOC_HANDSHAKE`, ponteiro inválido, slot 16; depois os 7 comandos em sequência | `ENOTTY`, `ENOTTY`, `EACCES`, `EFAULT`, `EINVAL`; os 7 comandos funcionam e slot vazio dá `ENOENT` | Igual ao esperado | `04-esp.log` |
 | 25 | Acesso concorrente | Um processo segura `/dev/hw_vault` aberto e outro roda `vault_cli status` | O segundo recebe "dispositivo ocupado" (`EBUSY`); as operações do driver passam por um mutex | Igual ao esperado | `05-app.log` |
-| 26 | `/proc` e estatísticas | `cat /proc/hw_vault`; `vault_cli stats` | Mostra os contadores de pacotes e erros | **Pendente (#6, #7):** o app mostra que `/proc/hw_vault` não existe | `05-app.log` |
-| 27 | Sem erro no kernel | Procurar `Oops`, `BUG:`, `WARNING:` e `Call Trace` no `dmesg` depois de tudo | Nenhuma ocorrência | 0 ocorrências | `07-dmesg.log`, `dmesg-completo.log` |
+| 26 | `/proc` e estatísticas | `cat /proc/hw_vault`; contar operações com a ESP ausente e com a placa; `echo reset`, `timeout_ms=500` e `slot=4`; valores inválidos (`slot=16`, `slot=-1`, `slot=abc`, `timeout_ms=0`, `timeout_ms=60001`, texto qualquer); `vault_cli stats`; `rmmod` | Mostra o estado e os contadores; os contadores sobem com as operações e o `reset` zera; valores válidos mudam o estado; os inválidos dão `EINVAL` e não mudam nada; o `rmmod` remove a entrada | Igual ao esperado | `06-proc.log`, `05-app.log` |
+| 27 | Sem erro no kernel | Procurar `Oops`, `BUG:`, `WARNING:` e `Call Trace` no `dmesg` depois de tudo | Nenhuma ocorrência | 0 ocorrências | `08-dmesg.log`, `dmesg-completo.log` |
 
-## Ao fechar uma pendência
+## Ao mudar o driver ou o firmware
 
-Quando a #6 ou a #7 for entregue:
-
-1. Troque o caso de `[PEND]` para um teste normal (`check`) ou acrescente a checagem no `run.sh`.
-2. Rode `run.sh` de novo.
+1. Rode `run.sh` de novo, de preferência na placa da apresentação.
+2. Se algum caso falhar por algo que ainda vai ser feito, marque-o como `[PEND]` (função `pending()` no `vault_fulltest.c`), citando a issue.
 3. Atualize a coluna "Obtido" com a data da nova pasta em `evidencias/`.
