@@ -6,6 +6,7 @@
 #include "../include/hw_vault.h"
 #include "../common/vault_ioctl.h"
 #include "../include/file_operations.h"
+#include "../include/vault_monitor.h"
 #include <linux/cdev.h>
 #include <linux/device.h>
 #include <linux/fs.h>
@@ -14,10 +15,14 @@
 #include <linux/moduleparam.h>
 #include <linux/printk.h>
 
-static unsigned int timeout_ms = 2000;
 static char *port = "/dev/ttyUSB0";
+static char *secret = "troque-este-segredo";
+static unsigned int timeout_ms = 2000;
 
 struct hw_vault_dev hw_vault;
+
+module_param(secret, charp, 0400);
+MODULE_PARM_DESC(secret, "Segredo");
 
 module_param(port, charp, 0444);
 MODULE_PARM_DESC(port, "Caminho onde o dispositivo irá se comunicar. Ex: /dev/ttyUSB0");
@@ -26,6 +31,11 @@ module_param(timeout_ms, uint, 0444);
 MODULE_PARM_DESC(timeout_ms, "Tempo para timeout em milissegundos");
 
 static int init_hw_vault_dev(struct hw_vault_dev *vault_dev) {
+  if (!secret || secret[0] == '\0') {
+    pr_err("[HW VAULT]: SECRET is NULL\n");
+    return -EINVAL;
+  }
+
   if (!port || port[0] == '\0') {
     pr_err("[HW VAULT]: PORT is NULL\n");
     return -EINVAL;
@@ -39,6 +49,7 @@ static int init_hw_vault_dev(struct hw_vault_dev *vault_dev) {
   vault_dev->baudrate = BAUDRATE;
   vault_dev->port = port;
   vault_dev->timeout_ms = timeout_ms;
+  vault_dev->secret = secret;
   return 0;
 }
 
@@ -55,6 +66,7 @@ static int __init hw_vault_init(void) {
     return ret;
   }
 
+  vault_monitor_init();
   cdev_init(&hw_vault.cdev, &fops);
   ret = cdev_add(&hw_vault.cdev, hw_vault.num, 1);
   if (ret < 0) {
@@ -86,6 +98,7 @@ err_cdev:
   cdev_del(&hw_vault.cdev);
 err_chrdev:
   unregister_chrdev_region(hw_vault.num, 1);
+  vault_monitor_destroy();
 
   return ret;
 }
@@ -95,6 +108,7 @@ static void __exit hw_vault_exit(void) {
   class_destroy(hw_vault.class);
   cdev_del(&hw_vault.cdev);
   unregister_chrdev_region(hw_vault.num, 1);
+  vault_monitor_destroy();
   pr_info("[HW VAULT]: Goodbye!!\n");
 }
 
