@@ -184,9 +184,10 @@ int vault_recv_packet(bool nonblock) {
   return 0;
 }
 
+/* O slot ativo continua entre uma abertura e outra, como na ESP: assim
+ * "vault_cli slot 7" seguido de "vault_cli set ..." grava no slot 7. */
 int logout(void) {
   hw_vault.authenticated = 0;
-  hw_vault.active_slot = 0;
   return 0;
 }
 

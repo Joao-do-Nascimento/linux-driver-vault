@@ -129,7 +129,7 @@ static int ioctl_status(unsigned long arg) {
   memset(&st, 0, sizeof(st));
   st.connected = 1;
   st.authenticated = hw_vault.authenticated;
-  st.active_slot = resp.slot;
+  st.active_slot = hw_vault.active_slot; /* o slot que o WRITE_ENTRY vai usar */
   memcpy(&st.occupied_mask, resp.payload, sizeof(st.occupied_mask));
 
   if (copy_to_user((void __user *)arg, &st, sizeof(st)) != 0)
