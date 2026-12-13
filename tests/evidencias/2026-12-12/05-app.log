@@ -19,7 +19,35 @@
 [OK ] vault_cli status -> exit=0 | slots ocupados: nenhum (0 de 16)
 -- dispositivo ocupado
 [OK ] vault_cli status -> exit=1 | vault_cli: /dev/hw_vault: dispositivo ocupado por outro processo (Device or resource busy)
--- estatisticas (pendente: #6)
-[OK ] vault_cli stats -> exit=1 | vault_cli: /proc/hw_vault nao existe: o modulo hw_vault esta carregado?
+-- estatisticas depois das operacoes
+[OK ] vault_cli stats -> exit=0 | == estatisticas
+[OK ] /proc/hw_vault contou 24 ioctl e 21452 bytes enviados
+-- /proc/hw_vault depois das operacoes
+== estado
+porta             : /dev/ttyUSB0 (ESP conectada)
+baud              : 115200
+timeout_ms        : 2000
+em uso            : nao
+autenticado       : nao
+slot ativo        : 5
+slots ocupados    : nenhum (0 de 16)
+
+== estatisticas
+open              : 14 (falhas: 1)
+read              : 0
+write             : 0
+ioctl             : 24
+erros             : 3
+timeouts          : 0
+bytes enviados    : 21452
+bytes recebidos   : 21543
+pacotes enviados  : 62 (falhas: 0)
+pacotes recebidos : 62 (falhas: 0)
+ultima operacao   : ha 1 s
+
+== comandos (echo <comando> > /proc/hw_vault, como root)
+reset             : zera as estatisticas
+timeout_ms=<n>    : muda o timeout de leitura (1 a 60000)
+slot=<n>          : muda o slot ativo (0 a 15)
 -- segredo errado no driver
 [OK ] vault_cli get 3 -> exit=1 | vault_cli: handshake: autenticacao recusada pela ESP (Permission denied)

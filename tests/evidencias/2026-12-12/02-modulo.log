@@ -1,2 +1,2 @@
 ciclos insmod/rmmod: 20/20
-nada sobrou em /dev, /sys/class e /sys/module
+nada sobrou em /dev, /sys/class, /sys/module e /proc

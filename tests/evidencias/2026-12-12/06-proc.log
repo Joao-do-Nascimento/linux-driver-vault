@@ -1,0 +1,45 @@
+== estado
+porta             : /dev/ttyUSB-ausente (ESP ausente)
+baud              : 115200
+timeout_ms        : 2000
+em uso            : nao
+autenticado       : nao
+slot ativo        : 0
+slots ocupados    : desconhecido (rode vault_cli status)
+
+== estatisticas
+open              : 0 (falhas: 0)
+read              : 0
+write             : 0
+ioctl             : 0
+erros             : 0
+timeouts          : 0
+bytes enviados    : 0
+bytes recebidos   : 0
+pacotes enviados  : 0 (falhas: 0)
+pacotes recebidos : 0 (falhas: 0)
+ultima operacao   : nenhuma
+
+== comandos (echo <comando> > /proc/hw_vault, como root)
+reset             : zera as estatisticas
+timeout_ms=<n>    : muda o timeout de leitura (1 a 60000)
+slot=<n>          : muda o slot ativo (0 a 15)
+
+[OK ] /proc/hw_vault existe e mostra o estado
+[OK ] valores iniciais zerados
+[OK ] open com falha contado (2)
+[OK ] erros contados (2)
+[OK ] ultima operacao registrada
+[OK ] reset zera os contadores
+[OK ] reset zera a ultima operacao
+[OK ] timeout_ms=500 aceito
+[OK ] slot=4 aceito
+[OK ] 'slot=16' recusado (EINVAL)
+[OK ] 'slot=-1' recusado (EINVAL)
+[OK ] 'slot=abc' recusado (EINVAL)
+[OK ] 'timeout_ms=0' recusado (EINVAL)
+[OK ] 'timeout_ms=60001' recusado (EINVAL)
+[OK ] 'qualquer-coisa' recusado (EINVAL)
+[OK ] valores invalidos nao mudaram o estado
+[OK ] vault_cli stats mostra o /proc/hw_vault
+[OK ] rmmod remove /proc/hw_vault

@@ -8,6 +8,11 @@ void vault_monitor_init(void);
 void vault_monitor_destroy(void);
 
 int vault_monitor_acquire(void);
+bool vault_monitor_in_use(void);
+
+/* Trava o monitor para ler ou mudar o estado do driver de fora (ex.: /proc). */
+int vault_monitor_lock(void);
+void vault_monitor_unlock(void);
 void vault_monitor_release(void);
 
 int vault_monitor_send(const struct vault_packet *pkt);

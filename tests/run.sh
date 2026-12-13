@@ -50,10 +50,10 @@ modulo() {
   done
   echo "ciclos insmod/rmmod: $ok/20"
   sobra=0
-  for f in /dev/hw_vault /sys/class/hw_vault /sys/module/hw_vault; do
+  for f in /dev/hw_vault /sys/class/hw_vault /sys/module/hw_vault /proc/hw_vault; do
     [ -e "$f" ] && echo "sobrou $f" && sobra=1
   done
-  [ $sobra -eq 0 ] && echo "nada sobrou em /dev, /sys/class e /sys/module"
+  [ $sobra -eq 0 ] && echo "nada sobrou em /dev, /sys/class, /sys/module e /proc"
   [ $ok -eq 20 ] && [ $sobra -eq 0 ]
 }
 
@@ -124,8 +124,18 @@ app() {
   cli 1 "ocupado" status
   exec 3>&-
 
-  echo "-- estatisticas (pendente: #6)"
-  cli 1 "/proc/hw_vault" stats
+  echo "-- estatisticas depois das operacoes"
+  cli 0 "== estatisticas" stats
+  n=$(proc_val ioctl)
+  b=$(proc_val "bytes enviados")
+  if [ "${n:-0}" -gt 0 ] && [ "${b:-0}" -gt 0 ]; then
+    echo "[OK ] /proc/hw_vault contou $n ioctl e $b bytes enviados"
+  else
+    echo "[FALHA] /proc/hw_vault nao contou as operacoes (ioctl=$n, bytes=$b)"
+    CLI_FALHAS=$((CLI_FALHAS + 1))
+  fi
+  echo "-- /proc/hw_vault depois das operacoes"
+  cat /proc/hw_vault
   rmmod hw_vault
 
   echo "-- segredo errado no driver"
@@ -133,6 +143,67 @@ app() {
   cli 1 "autenticacao recusada" get 3
   rmmod hw_vault
   [ $CLI_FALHAS -eq 0 ]
+}
+
+# proc_val <campo>: o numero do campo em /proc/hw_vault (ex.: proc_val ioctl).
+proc_val() {
+  grep "^$1 *:" /proc/hw_vault | sed 's/^[^:]*: *//; s/ .*//'
+}
+
+# pcheck <descricao> <condicao...>: registra [OK ] ou [FALHA].
+pcheck() {
+  desc=$1
+  shift
+  if "$@"; then
+    echo "[OK ] $desc"
+  else
+    echo "[FALHA] $desc"
+    PROC_FALHAS=$((PROC_FALHAS + 1))
+  fi
+}
+
+# /proc/hw_vault (#6 e #7): consulta, contadores, reset e configuracao. Nao
+# precisa da placa: o modulo aponta para uma porta que nao existe.
+proc_iface() {
+  PROC_FALHAS=0
+  insmod "$KO" port=/dev/ttyUSB-ausente || return 1
+  cat /proc/hw_vault
+  echo
+  pcheck "/proc/hw_vault existe e mostra o estado" grep -q "ESP ausente" /proc/hw_vault
+  pcheck "valores iniciais zerados" [ "$(proc_val open)" = 0 ]
+
+  $CLI status >/dev/null 2>&1
+  $CLI status >/dev/null 2>&1
+  pcheck "open com falha contado (2)" grep -q "^open *: 0 (falhas: 2)" /proc/hw_vault
+  pcheck "erros contados (2)" [ "$(proc_val erros)" = 2 ]
+  pcheck "ultima operacao registrada" grep -q "^ultima operacao *: ha" /proc/hw_vault
+
+  echo reset >/proc/hw_vault
+  pcheck "reset zera os contadores" grep -q "^open *: 0 (falhas: 0)" /proc/hw_vault
+  pcheck "reset zera a ultima operacao" grep -q "^ultima operacao *: nenhuma" /proc/hw_vault
+
+  echo timeout_ms=500 >/proc/hw_vault
+  pcheck "timeout_ms=500 aceito" [ "$(proc_val timeout_ms)" = 500 ]
+  echo slot=4 >/proc/hw_vault
+  pcheck "slot=4 aceito" [ "$(proc_val "slot ativo")" = 4 ]
+
+  for bad in slot=16 slot=-1 slot=abc timeout_ms=0 timeout_ms=60001 qualquer-coisa; do
+    if echo "$bad" >/proc/hw_vault 2>/dev/null; then
+      echo "[FALHA] '$bad' foi aceito"
+      PROC_FALHAS=$((PROC_FALHAS + 1))
+    else
+      echo "[OK ] '$bad' recusado (EINVAL)"
+    fi
+  done
+  [ "$(proc_val timeout_ms)" = 500 ] && [ "$(proc_val "slot ativo")" = 4 ]
+  pcheck "valores invalidos nao mudaram o estado" [ $? -eq 0 ]
+
+  $CLI stats 2>&1 | grep -q "== estatisticas"
+  pcheck "vault_cli stats mostra o /proc/hw_vault" [ $? -eq 0 ]
+
+  rmmod hw_vault
+  pcheck "rmmod remove /proc/hw_vault" [ ! -e /proc/hw_vault ]
+  [ $PROC_FALHAS -eq 0 ]
 }
 
 # ESP desconectada: o modulo aponta para uma porta que nao existe, como quando
@@ -158,8 +229,9 @@ section 02-modulo modulo
 section 03-leitura leitura
 section 04-esp esp
 section 05-app app
-section 06-esp-ausente esp_ausente
-section 07-dmesg kernel_log
+section 06-proc proc_iface
+section 07-esp-ausente esp_ausente
+section 08-dmesg kernel_log
 
 echo
 echo "===== resumo ($OUT)"

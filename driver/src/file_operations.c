@@ -11,13 +11,16 @@
 #include "../include/hw_vault.h"
 #include "../include/ioctl_operations.h"
 #include "../include/vault_monitor.h"
+#include "../include/vault_stats.h"
 
 int device_open(struct inode *inode, struct file *file) {
   int ret = vault_monitor_acquire();
   if (ret < 0) {
+    vault_stats_op(&hw_vault.stats.open_errors, ret);
     pr_err("[HW VAULT]: impossivel abrir; Porta: %s; Codigo de erro: %d\n", hw_vault.port, ret);
     return ret;
   }
+  vault_stats_op(&hw_vault.stats.opens, 0);
   pr_info("[HW VAULT]: %s aberto\n", hw_vault.port);
   return 0;
 }
@@ -27,7 +30,7 @@ int device_release(struct inode *inode, struct file *file) {
   return 0;
 }
 
-ssize_t device_read(struct file *filp, char __user *buffer, size_t length, loff_t *offset) {
+static ssize_t do_read(struct file *filp, char __user *buffer, size_t length) {
   if (length == 0)
     return 0;
 
@@ -43,7 +46,13 @@ ssize_t device_read(struct file *filp, char __user *buffer, size_t length, loff_
   return bad ? -EFAULT : n;
 }
 
-ssize_t device_write(struct file *filp, const char __user *buff, size_t len, loff_t *off) {
+ssize_t device_read(struct file *filp, char __user *buffer, size_t length, loff_t *offset) {
+  ssize_t ret = do_read(filp, buffer, length);
+  vault_stats_op(&hw_vault.stats.reads, ret);
+  return ret;
+}
+
+static ssize_t do_write(const char __user *buff, size_t len) {
   struct vault_packet packet;
   if (!hw_vault.serial_file) {
     return -ENODEV;
@@ -60,6 +69,12 @@ ssize_t device_write(struct file *filp, const char __user *buff, size_t len, lof
   memzero_explicit(&packet, sizeof(packet));
 
   return ret < 0 ? ret : (ssize_t)sizeof(packet);
+}
+
+ssize_t device_write(struct file *filp, const char __user *buff, size_t len, loff_t *off) {
+  ssize_t ret = do_write(buff, len);
+  vault_stats_op(&hw_vault.stats.writes, ret);
+  return ret;
 }
 
 const struct file_operations fops = {
