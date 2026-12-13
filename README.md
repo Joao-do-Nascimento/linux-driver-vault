@@ -32,9 +32,9 @@ Projeto da disciplina de **Sistemas Operacionais** do Bacharelado em Ciências d
 | Driver: acesso exclusivo (`EBUSY`) e mutex em todas as operações | Pronto |
 | Driver: `/proc/hw_vault` com estado, estatísticas e configuração (`reset`, `timeout_ms=`, `slot=`) | Pronto |
 | App `vault_cli` com todos os comandos | Pronto |
-| VM QEMU com kernel 6.18.65 e passthrough USB (CP2102 e CH340) | Pronto. Testado com CP2102; falta confirmar com a placa CH340 |
+| VM QEMU com kernel 6.18.65 e passthrough USB (CP2102 e CH340) | Pronto. Testado com as duas placas |
 | Roteiro de testes automático com evidências (`tests/`) | Pronto |
-| Revisão da limpeza e das mensagens de erro do driver (issue #8) | Em aberto |
+| Revisão da limpeza e das mensagens de erro do driver | Pronto |
 
 ---
 
@@ -50,7 +50,7 @@ Projeto da disciplina de **Sistemas Operacionais** do Bacharelado em Ciências d
                                    common/: formato do pacote e comandos ioctl (usado pelos três)
 ```
 
-- **Firmware (`firmware/`):** roda na ESP32. Recebe os pacotes, autentica a sessão, cifra e guarda as credenciais e responde. A placa de testes é uma **ESP32-D0WDQ6 (revisão v1.0) com conversor USB-serial CP2102**. Há placas da equipe com o conversor **CH340**, e o projeto suporta os dois.
+- **Firmware (`firmware/`):** roda na ESP32. Recebe os pacotes, autentica a sessão, cifra e guarda as credenciais e responde. O projeto foi testado com duas placas: uma ESP32-D0WDQ6 com conversor USB-serial **CP2102** e uma ESP32 com conversor **CH340**, que é a usada na apresentação.
 - **Protocolo compartilhado (`common/`):** o pacote binário de 346 bytes (`vault_protocol.h`) e os comandos `ioctl` (`vault_ioctl.h`), usados pelo firmware, pelo driver e pelo app.
 - **Driver (`driver/`):** módulo do kernel **6.18.65**. Abre a serial da ESP, faz o handshake com a crypto API do kernel, serializa as operações com um mutex e expõe `/dev/hw_vault` e `/proc/hw_vault`.
 - **App (`app/`):** o `vault_cli`, programa em C que usa o driver.
@@ -421,7 +421,10 @@ VAULT_USB_IDS="10c4:ea60" ./vm/run.sh --usb
 
 Sem `/dev/kvm` (host ARM ou VM dentro de outra VM), o `run.sh` usa emulação (TCG): ele avisa no terminal, e a VM fica mais lenta, mas funciona.
 
-Placas testadas: ESP32-D0WDQ6 com CP2102 (Walancy), no kernel 6.18.65.
+Placas testadas no kernel 6.18.65, com o `tests/run.sh` completo (todas as seções OK):
+
+- ESP32-D0WDQ6 com CP2102 (`10c4:ea60`), placa do Walancy;
+- ESP32 com CH340 (`1a86:7523`), placa do João, usada na apresentação.
 
 ---
 
@@ -441,7 +444,7 @@ Placas testadas: ESP32-D0WDQ6 com CP2102 (Walancy), no kernel 6.18.65.
 | A VM não pega a placa (`/dev/ttyUSB0` não aparece) | Sem permissão no USB do host, ou a placa está aberta em outro programa | Feche monitores seriais (`pio device monitor`, `screen`, Arduino IDE). Se faltar permissão, rode o `run.sh` com `sudo` ou crie a regra udev `SUBSYSTEM=="usb", ATTR{idVendor}=="10c4", ATTR{idProduct}=="ea60", MODE="0666"` em `/etc/udev/rules.d/99-esp-usb.rules` |
 | `/dev/ttyUSB0` some do host enquanto a VM roda | O QEMU pegou a placa para a VM | É o esperado: ela volta ao host quando a VM fecha |
 | `Permission denied` no `make fw_upload` | Usuário fora do grupo `dialout` | `sudo usermod -aG dialout $USER`, depois saia da sessão e entre de novo |
-| Fora da VM, `Permission denied` ao abrir `/dev/hw_vault` | O driver abre a serial com as permissões de quem chamou | Rode como um usuário do grupo `dialout` (issue #8) |
+| Fora da VM, `Permission denied` ao abrir `/dev/hw_vault` | O driver abre a serial com as permissões de quem chamou | Rode como um usuário do grupo `dialout`. O `dmesg` mostra uma mensagem explicando isso |
 
 ---
 

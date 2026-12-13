@@ -1,0 +1,21 @@
+[   69.259695] [HW VAULT]: /dev/ttyUSB0 aberto
+[   69.826444] [HW VAULT]: /dev/ttyUSB0 aberto
+[   70.442534] [HW VAULT]: /dev/ttyUSB0 aberto
+[   71.054549] [HW VAULT]: /dev/ttyUSB0 aberto
+[   71.407547] [HW VAULT]: /dev/ttyUSB0 aberto
+[   71.492768] [HW VAULT]: falha ao abrir /dev/ttyUSB0 (-16)
+[   71.871931] [HW VAULT]: modulo descarregado com sucesso
+[   71.941058] [HW VAULT]: modulo carregado (major=247, minor=0, port=/dev/ttyUSB0, baud=115200, timeout_ms=2000, magic=0x564C5431)
+[   72.195866] [HW VAULT]: /dev/ttyUSB0 aberto
+[   72.602665] [HW VAULT]: modulo descarregado com sucesso
+[   72.721951] [HW VAULT]: modulo carregado (major=247, minor=0, port=/dev/ttyUSB-ausente, baud=115200, timeout_ms=2000, magic=0x564C5431)
+[   72.908310] [HW VAULT]: falha ao abrir /dev/ttyUSB-ausente (-2)
+[   73.075775] [HW VAULT]: falha ao abrir /dev/ttyUSB-ausente (-2)
+[   73.160104] [HW VAULT]: estatisticas zeradas
+[   73.184889] [HW VAULT]: timeout_ms=500
+[   73.201114] [HW VAULT]: slot ativo=4
+[   73.386175] [HW VAULT]: modulo descarregado com sucesso
+[   73.489816] [HW VAULT]: modulo carregado (major=247, minor=0, port=/dev/ttyUSB-ausente, baud=115200, timeout_ms=2000, magic=0x564C5431)
+[   73.616074] [HW VAULT]: falha ao abrir /dev/ttyUSB-ausente (-2)
+[   73.683956] [HW VAULT]: modulo descarregado com sucesso
+Oops/BUG/WARNING no dmesg: 0

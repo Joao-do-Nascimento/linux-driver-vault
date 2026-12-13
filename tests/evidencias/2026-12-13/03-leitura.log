@@ -1,0 +1,32 @@
+ESP falsa em /dev/pts/0
+
+-- montagem do pacote (timeout_ms=1000)
+[OK ] open /dev/hw_vault com a ESP falsa  (/dev/pts/0)
+[OK ] open manda o logout (HANDSHAKE zerado) para a ESP  (346 bytes, cmd=0)
+[OK ] lixo antes do magic e descartado  (pacote lido)
+[OK ] pacote chegando em pedacos e montado  (pacote lido)
+[OK ] checksum errado -> EBADMSG  (EBADMSG)
+[OK ] pacote seguinte ao checksum errado chega certo  (pacote lido)
+[OK ] read(100) x4 entrega o pacote sem perder bytes  (100+100+100+46 bytes)
+
+-- ESP muda (timeout)
+[OK ] ESP em silencio -> ETIMEDOUT  (ETIMEDOUT em 1.00 s)
+[OK ] timeout perto de timeout_ms=1000  (ETIMEDOUT em 1.00 s)
+[OK ] meio pacote e silencio -> ETIMEDOUT  (ETIMEDOUT)
+[OK ] o meio pacote nao se mistura com o proximo  (pacote lido)
+
+-- resposta velha ao reabrir
+[OK ] ao reabrir, o driver descarta a resposta velha  (pacote lido)
+
+-- write
+[OK ] write entrega os 346 bytes na ESP  (write=346, ESP recebeu 346)
+
+-- sinal (timeout_ms=10000)
+[OK ] sinal interrompe a leitura  (EINTR em 0.30 s)
+
+-- O_NONBLOCK
+[OK ] sem dados -> EAGAIN na hora  (EAGAIN em 0.000 s)
+[OK ] meio pacote -> EAGAIN  (EAGAIN)
+[OK ] o resto chega e o pacote sai inteiro  (pacote lido)
+
+17/17 passaram
