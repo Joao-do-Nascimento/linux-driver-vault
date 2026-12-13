@@ -1,5 +1,9 @@
+/* SPDX-License-Identifier: GPL-2.0 */
 /**
- * hw_vault.c - modulo rodando no nucleo;
+ * hw_vault.c - Inicializacao, parametros de modulo e encerramento de hw_vault.
+ *
+ * Gerencia o ciclo de vida do character device /dev/hw_vault, da classe sysfs,
+ * do monitor de concorrencia da serial e da interface /proc/hw_vault.
  */
 #define HW_VAULT
 
@@ -31,6 +35,13 @@ MODULE_PARM_DESC(port, "Caminho onde o dispositivo irá se comunicar. Ex: /dev/t
 module_param(timeout_ms, uint, 0444);
 MODULE_PARM_DESC(timeout_ms, "Tempo para timeout em milissegundos");
 
+/**
+ * init_hw_vault_dev() - Valida parametros do modulo e preenche @vault_dev.
+ * @vault_dev: Estrutura global do dispositivo a ser inicializada.
+ *
+ * Context: Contexto de processo durante module_init().
+ * Return: 0 em sucesso ou -EINVAL se algum parametro obrigatorio for invalido.
+ */
 static int init_hw_vault_dev(struct hw_vault_dev *vault_dev) {
   if (!secret || secret[0] == '\0') {
     pr_err("[HW VAULT]: parametro 'secret' vazio (%d)\n", -EINVAL);
@@ -54,6 +65,17 @@ static int init_hw_vault_dev(struct hw_vault_dev *vault_dev) {
   return 0;
 }
 
+/**
+ * hw_vault_init() - Ponto de entrada do modulo hw_vault.
+ *
+ * Valida parametros, aloca a regiao major/minor, inicializa o monitor de
+ * concorrencia, registra o character device /dev/hw_vault e cria
+ * /proc/hw_vault. Em caso de falha, desfaz em ordem inversa tudo que ja foi
+ * alocado.
+ *
+ * Context: Contexto de processo (pode dormir).
+ * Return: 0 em sucesso ou codigo de erro negativo (errno) em falha.
+ */
 static int __init hw_vault_init(void) {
   int ret;
 
@@ -119,6 +141,15 @@ err_monitor:
   return ret;
 }
 
+/**
+ * hw_vault_exit() - Ponto de saida e limpeza completa do modulo hw_vault.
+ *
+ * Remove os recursos na ordem inversa a criacao (/proc, device, class, cdev,
+ * regiao chrdev) e garante de forma defensiva o fechamento da serial e a
+ * liberacao do monitor antes do descarregamento.
+ *
+ * Context: Contexto de processo (pode dormir).
+ */
 static void __exit hw_vault_exit(void) {
   vault_proc_exit();
   if (hw_vault.class) {

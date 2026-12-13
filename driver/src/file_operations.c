@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0 */
 #define FILE_OPERATIONS
 
 #include <linux/fs.h>
@@ -13,6 +14,18 @@
 #include "../include/vault_monitor.h"
 #include "../include/vault_stats.h"
 
+/**
+ * device_open() - Abre /dev/hw_vault de forma exclusiva e configura a serial.
+ * @inode: Inode do character device.
+ * @file: Estrutura do arquivo aberto pelo processo.
+ *
+ * Adquire acesso exclusivo via vault_monitor_acquire() e contabiliza sucesso
+ * ou falha nas estatisticas. Retorna mensagem especifica para -EACCES quando
+ * o processo nao possui permissao na porta serial (grupo dialout).
+ *
+ * Context: Contexto de processo (pode dormir).
+ * Return: 0 em sucesso, -EBUSY se ja estiver aberto ou outro errno negativo.
+ */
 int device_open(struct inode *inode, struct file *file) {
   int ret = vault_monitor_acquire();
   if (ret < 0) {
@@ -30,11 +43,32 @@ int device_open(struct inode *inode, struct file *file) {
   return 0;
 }
 
+/**
+ * device_release() - Fecha /dev/hw_vault e encerra a sessao com a ESP32.
+ * @inode: Inode do character device.
+ * @file: Estrutura do arquivo sendo fechado.
+ *
+ * Context: Contexto de processo (pode dormir).
+ * Return: Sempre 0.
+ */
 int device_release(struct inode *inode, struct file *file) {
   vault_monitor_release();
   return 0;
 }
 
+/**
+ * do_read() - Executa a leitura de bytes de /dev/hw_vault para o user-space.
+ * @filp: Estrutura do arquivo aberto (usada para checar O_NONBLOCK).
+ * @buffer: Buffer de destino em espaco de usuario.
+ * @length: Quantidade maxima de bytes solicitados.
+ *
+ * O dispositivo opera como fluxo de pacotes e o offset e ignorado de
+ * proposito. O buffer temporario do kernel e limpo com memzero_explicit()
+ * antes do retorno para evitar vazamento de credenciais em memoria.
+ *
+ * Context: Contexto de processo (pode dormir, exceto se O_NONBLOCK sem dados).
+ * Return: Numero de bytes copiados, 0 se @length for 0 ou errno negativo.
+ */
 static ssize_t do_read(struct file *filp, char __user *buffer, size_t length) {
   if (length == 0)
     return 0;
@@ -51,12 +85,30 @@ static ssize_t do_read(struct file *filp, char __user *buffer, size_t length) {
   return bad ? -EFAULT : n;
 }
 
+/**
+ * device_read() - Callback read() de /dev/hw_vault com contabilizacao.
+ * @filp: Estrutura do arquivo aberto.
+ * @buffer: Buffer de destino em espaco de usuario.
+ * @length: Quantidade maxima de bytes solicitados.
+ * @offset: Ignorado (dispositivo de fluxo).
+ *
+ * Context: Contexto de processo (pode dormir).
+ * Return: Quantidade de bytes lidos ou errno negativo.
+ */
 ssize_t device_read(struct file *filp, char __user *buffer, size_t length, loff_t *offset) {
   ssize_t ret = do_read(filp, buffer, length);
   vault_stats_op(&hw_vault.stats.reads, ret);
   return ret;
 }
 
+/**
+ * do_write() - Copia um pacote completo do user-space e envia a ESP32.
+ * @buff: Buffer de origem em espaco de usuario.
+ * @len: Tamanho da escrita (deve ser exatamente sizeof(struct vault_packet)).
+ *
+ * Context: Contexto de processo (pode dormir).
+ * Return: Numero de bytes enviados em sucesso ou errno negativo em falha.
+ */
 static ssize_t do_write(const char __user *buff, size_t len) {
   struct vault_packet packet;
   if (!hw_vault.serial_file) {
@@ -76,6 +128,16 @@ static ssize_t do_write(const char __user *buff, size_t len) {
   return ret < 0 ? ret : (ssize_t)sizeof(packet);
 }
 
+/**
+ * device_write() - Callback write() de /dev/hw_vault com contabilizacao.
+ * @filp: Estrutura do arquivo aberto.
+ * @buff: Buffer de origem em espaco de usuario.
+ * @len: Quantidade de bytes a enviar.
+ * @off: Ignorado (dispositivo de fluxo).
+ *
+ * Context: Contexto de processo (pode dormir).
+ * Return: Numero de bytes enviados ou errno negativo.
+ */
 ssize_t device_write(struct file *filp, const char __user *buff, size_t len, loff_t *off) {
   ssize_t ret = do_write(buff, len);
   vault_stats_op(&hw_vault.stats.writes, ret);

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0 */
 #define VAULT_MONITOR
 #define VAULT_NONCE_SIZE 16
 #define VAULT_HMAC_SIZE 32
@@ -17,12 +18,14 @@
 static struct mutex monitor_lock;
 static atomic_t already_open = ATOMIC_INIT(0);
 
-/*
- * Encerra a sessao na ESP: um HANDSHAKE com payload zerado pede um desafio novo,
- * e a ESP derruba a sessao anterior. E enviado sempre, ao abrir e ao fechar, e
- * nao so quando o login foi feito por ioctl: um programa que autenticou mandando
- * pacotes direto por write/read tambem deixaria a sessao aberta para o proximo.
- * Chamar com monitor_lock travado.
+/**
+ * esp_logout_locked() - Envia HANDSHAKE zerado para encerrar a sessao na ESP32.
+ *
+ * Um pacote VAULT_CMD_HANDSHAKE com payload zerado solicita um desafio novo e
+ * faz o firmware invalidar a sessao anterior, mesmo que ela tenha sido aberta
+ * via write()/read() direto sem passar por ioctl.
+ *
+ * Context: Contexto de processo (pode dormir). Requer @monitor_lock travado.
  */
 static void esp_logout_locked(void) {
   struct vault_packet pkt;
@@ -34,26 +37,64 @@ static void esp_logout_locked(void) {
   memzero_explicit(&pkt, sizeof(pkt));
 }
 
+/**
+ * vault_monitor_in_use() - Informa se /dev/hw_vault esta aberto atualmente.
+ *
+ * Context: Qualquer contexto.
+ * Return: true se houver descritor aberto; false caso contrario.
+ */
 bool vault_monitor_in_use(void) {
   return atomic_read(&already_open) != 0;
 }
 
+/**
+ * vault_monitor_lock() - Adquire @monitor_lock de forma interrompivel.
+ *
+ * Context: Contexto de processo (pode dormir).
+ * Return: 0 em sucesso ou -ERESTARTSYS se interrompido por sinal.
+ */
 int vault_monitor_lock(void) {
   return mutex_lock_interruptible(&monitor_lock) ? -ERESTARTSYS : 0;
 }
 
+/**
+ * vault_monitor_unlock() - Libera @monitor_lock adquirido externamente.
+ *
+ * Context: Contexto de processo. Requer @monitor_lock travado pelo chamador.
+ */
 void vault_monitor_unlock(void) {
   mutex_unlock(&monitor_lock);
 }
 
+/**
+ * vault_monitor_init() - Inicializa o mutex interno do monitor.
+ *
+ * Context: Contexto de processo durante module_init().
+ */
 void vault_monitor_init(void) {
   mutex_init(&monitor_lock);
 }
 
+/**
+ * vault_monitor_destroy() - Destroi o mutex interno do monitor.
+ *
+ * Context: Contexto de processo durante module_exit() ou rollback do init.
+ */
 void vault_monitor_destroy(void) {
   mutex_destroy(&monitor_lock);
 }
 
+/**
+ * vault_monitor_acquire() - Abre a serial de forma exclusiva e prepara a sessao.
+ *
+ * Usa atomic_cmpxchg() em @already_open para garantir um unico processo por vez.
+ * Em seguida abre a porta em modo O_NONBLOCK, configura 115200 8N1 raw, limpa
+ * lixo pendente na fila RX, envia logout para a ESP32 e reseta o estado de
+ * autenticacao local. Em qualquer falha libera @already_open.
+ *
+ * Context: Contexto de processo (pode dormir). Adquire e libera @monitor_lock.
+ * Return: 0 em sucesso, -EBUSY se ja aberto ou errno retornado por filp_open()/TTY.
+ */
 int vault_monitor_acquire(void) {
   int ret;
 
@@ -89,6 +130,15 @@ int vault_monitor_acquire(void) {
   return 0;
 }
 
+/**
+ * vault_monitor_release() - Encerra a sessao na ESP32 e fecha a porta serial.
+ *
+ * Executa sob @monitor_lock para evitar use-after-free com operacoes em voo,
+ * envia logout se @serial_file estiver valido, fecha o descritor, limpa @rx_buf
+ * e libera @already_open ao final.
+ *
+ * Context: Contexto de processo (pode dormir). Adquire e libera @monitor_lock.
+ */
 void vault_monitor_release(void) {
   mutex_lock(&monitor_lock);
 
@@ -103,6 +153,13 @@ void vault_monitor_release(void) {
   atomic_set(&already_open, 0);
 }
 
+/**
+ * vault_monitor_send() - Envia um pacote de protocolo com exclusao mutua.
+ * @pkt: Pacote pronto de sizeof(struct vault_packet) bytes.
+ *
+ * Context: Contexto de processo (pode dormir). Adquire e libera @monitor_lock.
+ * Return: 0 em sucesso, -ERESTARTSYS em sinal ou errno de envio.
+ */
 int vault_monitor_send(const struct vault_packet *pkt) {
   if (mutex_lock_interruptible(&monitor_lock))
     return -ERESTARTSYS;
@@ -111,6 +168,19 @@ int vault_monitor_send(const struct vault_packet *pkt) {
   return ret;
 }
 
+/**
+ * vault_monitor_recv_bytes() - Le bytes de um pacote completo com buffer parcial.
+ * @kbuf: Buffer de destino em espaco de kernel.
+ * @max_len: Numero maximo de bytes a copiar para @kbuf.
+ * @nonblock: Se true, retorna -EAGAIN imediatamente quando nao houver dados.
+ *
+ * Caso nao haja pacote pronto em @rx_buf, recebe e valida um frame inteiro
+ * (sincronizando no VAULT_MAGIC e verificando CRC-16). Leituras menores que
+ * 346 bytes consomem o pacote em fatias sem perda de dados.
+ *
+ * Context: Contexto de processo (pode dormir se @nonblock for false).
+ * Return: Numero de bytes copiados, 0 se @max_len for 0 ou errno negativo.
+ */
 ssize_t vault_monitor_recv_bytes(uint8_t *kbuf, size_t max_len, bool nonblock) {
   if (max_len == 0)
     return 0;
@@ -144,6 +214,17 @@ ssize_t vault_monitor_recv_bytes(uint8_t *kbuf, size_t max_len, bool nonblock) {
   return (ssize_t)to_copy;
 }
 
+/**
+ * vault_monitor_transact() - Executa requisicao/resposta atomica com a ESP32.
+ * @req: Pacote de requisicao a ser enviado.
+ * @res: Pacote preenchido com a resposta correspondente.
+ *
+ * Bloqueia com -EACCES qualquer comando diferente de VAULT_CMD_STATUS enquanto
+ * a sessao nao estiver autenticada.
+ *
+ * Context: Contexto de processo (pode dormir). Adquire e libera @monitor_lock.
+ * Return: 0 em sucesso ou errno negativo (-EACCES, -ETIMEDOUT, -EBADMSG, etc.).
+ */
 int vault_monitor_transact(struct vault_packet *req, struct vault_packet *res) {
   if (mutex_lock_interruptible(&monitor_lock))
     return -ERESTARTSYS;
@@ -156,6 +237,17 @@ int vault_monitor_transact(struct vault_packet *req, struct vault_packet *res) {
   return ret;
 }
 
+/**
+ * vault_monitor_authenticate() - Executa handshake HMAC-SHA256 em dois passos.
+ *
+ * Passo 1: envia VAULT_CMD_HANDSHAKE zerado e recebe um nonce de 16 bytes.
+ * Passo 2: calcula HMAC-SHA256(@secret, nonce) via Crypto API do kernel e
+ * envia de volta. Em caso de VAULT_OK, marca hw_vault.authenticated = 1.
+ * Todos os buffers sensiveis sao zerados com memzero_explicit().
+ *
+ * Context: Contexto de processo (pode dormir). Adquire e libera @monitor_lock.
+ * Return: 0 em sucesso, -EACCES se recusado ou errno negativo da serial/crypto.
+ */
 int vault_monitor_authenticate(void) {
   struct vault_packet tx, rx;
   struct crypto_shash *tfm;

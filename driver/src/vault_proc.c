@@ -1,14 +1,13 @@
-/*
- * /proc/hw_vault (issues #6 e #7): consulta do estado e das estatisticas do
- * driver e configuracao simples.
+/* SPDX-License-Identifier: GPL-2.0 */
+/**
+ * vault_proc.c - Interface /proc/hw_vault para estado, estatisticas e ajustes.
  *
- *   cat /proc/hw_vault                     mostra o estado e as estatisticas
- *   echo reset > /proc/hw_vault            zera as estatisticas
- *   echo timeout_ms=500 > /proc/hw_vault   muda o timeout de leitura (1 a 60000)
- *   echo slot=3 > /proc/hw_vault           muda o slot ativo (0 a 15)
+ * Comandos aceitos na escrita (exige root, permissao 0644):
+ * - reset: zera as estatisticas
+ * - timeout_ms=<1..60000>: ajusta o timeout de leitura da serial
+ * - slot=<0..15>: ajusta o slot ativo
  *
- * Escrever exige root (permissao 0644). Valor invalido devolve -EINVAL e nao
- * muda nada.
+ * Valores invalidos retornam -EINVAL sem alterar o estado do driver.
  */
 #include <linux/kernel.h>
 #include <linux/namei.h>
@@ -30,6 +29,12 @@
 
 static struct proc_dir_entry *proc_entry;
 
+/**
+ * vault_stats_reset() - Zera todos os contadores de estatisticas do driver.
+ *
+ * Context: Contexto de processo. Deve ser chamada com @monitor_lock travado
+ *          para consistencia com @tx_packets, @rx_packets, @tx_errors e @rx_errors.
+ */
 void vault_stats_reset(void) {
   struct hw_vault_stats *s = &hw_vault.stats;
 
@@ -47,6 +52,13 @@ void vault_stats_reset(void) {
   hw_vault.rx_packets = hw_vault.rx_errors = 0;
 }
 
+/**
+ * port_present() - Verifica se o caminho da porta serial existe no VFS.
+ * @path: Caminho da porta (ex.: /dev/ttyUSB0).
+ *
+ * Context: Contexto de processo (pode dormir).
+ * Return: true se o caminho existir; false caso contrario.
+ */
 static bool port_present(const char *path) {
   struct path p;
 
@@ -56,6 +68,14 @@ static bool port_present(const char *path) {
   return true;
 }
 
+/**
+ * show_slots() - Imprime a lista de slots ocupados no buffer seq_file.
+ * @m: Contexto seq_file de saida.
+ * @known: Indica se a ocupacao ja foi consultada junto a ESP32.
+ * @mask: Bitmask de ocupacao dos slots (bit i = slot i ocupado).
+ *
+ * Context: Contexto de processo.
+ */
 static void show_slots(struct seq_file *m, uint8_t known, uint16_t mask) {
   int i, n = 0;
 
@@ -73,6 +93,17 @@ static void show_slots(struct seq_file *m, uint8_t known, uint16_t mask) {
   seq_printf(m, "%s(%d de %d)\n", n ? "" : "nenhum ", n, VAULT_SLOTS);
 }
 
+/**
+ * vault_proc_show() - Renderiza o conteudo de /proc/hw_vault via seq_file.
+ * @m: Contexto seq_file de saida.
+ * @v: Ponteiro de iteracao (nao utilizado em single_open).
+ *
+ * Copia o estado protegido sob vault_monitor_lock() para evitar leituras
+ * inconsistentes no meio de uma transacao.
+ *
+ * Context: Contexto de processo (pode dormir).
+ * Return: 0 em sucesso ou -ERESTARTSYS se interrompido ao aguardar o lock.
+ */
 static int vault_proc_show(struct seq_file *m, void *v) {
   struct hw_vault_stats *s = &hw_vault.stats;
   unsigned long tx_packets, rx_packets, tx_errors, rx_errors;
@@ -134,10 +165,31 @@ static int vault_proc_show(struct seq_file *m, void *v) {
   return 0;
 }
 
+/**
+ * vault_proc_open() - Abre /proc/hw_vault usando a interface single_open().
+ * @inode: Inode do arquivo em /proc.
+ * @file: Descritor aberto pelo processo.
+ *
+ * Context: Contexto de processo (pode dormir).
+ * Return: 0 em sucesso ou erro negativo de single_open().
+ */
 static int vault_proc_open(struct inode *inode, struct file *file) {
   return single_open(file, vault_proc_show, NULL);
 }
 
+/**
+ * vault_proc_write() - Processa comandos de configuracao escritos em /proc/hw_vault.
+ * @file: Descritor aberto em /proc/hw_vault.
+ * @ubuf: Buffer de texto em espaco de usuario.
+ * @len: Tamanho da escrita em bytes.
+ * @off: Deslocamento do arquivo (nao utilizado).
+ *
+ * Copia no maximo VAULT_PROC_CMD_MAX - 1 bytes, remove espacos/quebra de linha
+ * com strim() e aplica o comando sob vault_monitor_lock().
+ *
+ * Context: Contexto de processo (pode dormir).
+ * Return: @len em sucesso ou errno negativo (-EINVAL, -EFAULT, -ERESTARTSYS).
+ */
 static ssize_t vault_proc_write(struct file *file, const char __user *ubuf, size_t len,
                                 loff_t *off) {
   char buf[VAULT_PROC_CMD_MAX];
@@ -197,11 +249,22 @@ static const struct proc_ops vault_proc_ops = {
     .proc_write = vault_proc_write,
 };
 
+/**
+ * vault_proc_init() - Cria a entrada /proc/hw_vault com permissao 0644.
+ *
+ * Context: Contexto de processo durante module_init().
+ * Return: 0 em sucesso ou -ENOMEM em caso de falha na criacao.
+ */
 int vault_proc_init(void) {
   proc_entry = proc_create(VAULT_PROC_NAME, 0644, NULL, &vault_proc_ops);
   return proc_entry ? 0 : -ENOMEM;
 }
 
+/**
+ * vault_proc_exit() - Remove a entrada /proc/hw_vault se estiver criada.
+ *
+ * Context: Contexto de processo durante module_exit() ou rollback do init.
+ */
 void vault_proc_exit(void) {
   if (proc_entry) {
     proc_remove(proc_entry);

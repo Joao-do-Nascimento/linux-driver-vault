@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0 */
 #include <linux/delay.h>
 #include <linux/err.h>
 #include <linux/fs.h>
@@ -11,6 +12,17 @@
 #include "../include/hw_vault.h"
 #include "../include/monitor_helpers.h"
 
+/**
+ * configure_serial() - Configura a interface TTY em modo RAW 8N1.
+ * @filp: Arquivo aberto da porta serial (deve ser um char device TTY).
+ * @baudrate: Taxa de transmissao desejada em bps (ex.: 115200).
+ *
+ * Desativa traducao de fim de linha, eco, modo canonico e controle de fluxo,
+ * configurando VMIN=1 e VTIME=0 para leitura byte a byte nao-canonica.
+ *
+ * Context: Contexto de processo (pode dormir). Adquire @termios_rwsem para leitura.
+ * Return: 0 em sucesso, -ENOTTY se nao for TTY ou erro de tty_set_termios().
+ */
 int configure_serial(struct file *filp, unsigned int baudrate) {
   struct tty_file_private *priv;
   struct tty_struct *tty;
@@ -23,7 +35,7 @@ int configure_serial(struct file *filp, unsigned int baudrate) {
   if (!tty)
     return -ENOTTY;
 
-  // Olha o semáforo aparecendo
+  /* Protege leitura da configuracao termios atual contra mudancas concorrentes. */
   down_read(&tty->termios_rwsem);
   kt = tty->termios;
   up_read(&tty->termios_rwsem);
@@ -45,6 +57,13 @@ int configure_serial(struct file *filp, unsigned int baudrate) {
   return tty_set_termios(tty, &kt);
 }
 
+/**
+ * vault_validate_packet() - Valida cabecalho e checksum de um pacote de saida.
+ * @packet: Pacote a ser transmitido para a ESP32.
+ *
+ * Context: Qualquer contexto.
+ * Return: 0 se valido ou -EINVAL caso magic, cmd, slot ou CRC falhem.
+ */
 static int vault_validate_packet(const struct vault_packet *packet) {
 
   if (packet->magic != VAULT_MAGIC) {
@@ -70,6 +89,11 @@ static int vault_validate_packet(const struct vault_packet *packet) {
   return 0;
 }
 
+/**
+ * reset_rx_state() - Limpa o buffer de recepcao e zera indices de montagem.
+ *
+ * Context: Contexto de processo. Requer @monitor_lock travado.
+ */
 void reset_rx_state(void) {
   memset(hw_vault.rx_buf, 0, sizeof(hw_vault.rx_buf));
   hw_vault.rx_idx = 0;
@@ -77,6 +101,15 @@ void reset_rx_state(void) {
   hw_vault.rx_offset = 0;
 }
 
+/**
+ * drain_serial_rx() - Descarta bytes residuais pendentes na fila RX da serial.
+ * @filp: Arquivo da porta serial aberto em modo O_NONBLOCK.
+ *
+ * Evita que respostas atrasadas ou lixo de sessoes anteriores contaminem a
+ * proxima transacao. Limita o loop para impedir bloqueio infinito em fluxo continuo.
+ *
+ * Context: Contexto de processo (pode dormir). Requer @monitor_lock travado.
+ */
 void drain_serial_rx(struct file *filp) {
   uint8_t trash[64];
   loff_t pos = 0;
@@ -86,6 +119,16 @@ void drain_serial_rx(struct file *filp) {
   memzero_explicit(trash, sizeof(trash));
 }
 
+/**
+ * vault_send_packet() - Valida e transmite um pacote completo pela serial.
+ * @packet: Ponteiro para o pacote de 346 bytes a ser enviado.
+ *
+ * Trata escritas parciais e -EAGAIN com espera interrompivel, atualizando
+ * os contadores de bytes e pacotes enviados.
+ *
+ * Context: Contexto de processo (pode dormir). Requer @monitor_lock travado.
+ * Return: 0 em sucesso, -ENODEV, -EINVAL, -ERESTARTSYS ou -EIO em falha.
+ */
 int vault_send_packet(const struct vault_packet *packet) {
   int ret;
   if (!hw_vault.serial_file)
@@ -100,7 +143,7 @@ int vault_send_packet(const struct vault_packet *packet) {
   loff_t pos = 0;
 
   while (sent < total) {
-    // Aritmética de ponteiro
+    /* Avanca no buffer enquanto houver bytes pendentes (escritas parciais). */
     ssize_t written = kernel_write(hw_vault.serial_file, buf + sent, total - sent, &pos);
 
     if (written == -EAGAIN) {
@@ -123,6 +166,19 @@ int vault_send_packet(const struct vault_packet *packet) {
   return 0;
 }
 
+/**
+ * vault_recv_packet() - Recebe e valida um pacote sincronizando em VAULT_MAGIC.
+ * @nonblock: Se true, retorna -EAGAIN imediatamente quando nao houver dados.
+ *
+ * Consome byte a byte ate alinhar os 4 bytes de VAULT_MAGIC em little-endian,
+ * depois le o restante do frame em blocos ate completar sizeof(struct vault_packet)
+ * bytes. Verifica timeout (@timeout_ms), sinais pendentes e CRC-16/CCITT-FALSE.
+ *
+ * Context: Contexto de processo (pode dormir se @nonblock for false).
+ *          Requer @monitor_lock travado.
+ * Return: 0 em sucesso ou errno negativo (-EAGAIN, -ETIMEDOUT, -EBADMSG,
+ *         -ERESTARTSYS, -EINTR ou -EIO).
+ */
 int vault_recv_packet(bool nonblock) {
   unsigned long deadline = jiffies + msecs_to_jiffies(hw_vault.timeout_ms);
   loff_t pos = 0;
@@ -156,7 +212,7 @@ int vault_recv_packet(bool nonblock) {
       }
     }
 
-    // Tratativas de erro
+    /* Tratamento de erros, O_NONBLOCK, sinais e timeout */
     if (n == -EAGAIN) {
       if (nonblock)
         return -EAGAIN;
@@ -189,6 +245,15 @@ int vault_recv_packet(bool nonblock) {
   return 0;
 }
 
+/**
+ * logout() - Marca a sessao local como nao autenticada.
+ *
+ * O slot ativo e preservado entre aberturas para manter consistencia com a
+ * ESP32 e permitir "vault_cli slot N" seguido de "vault_cli set ...".
+ *
+ * Context: Contexto de processo. Requer @monitor_lock travado.
+ * Return: Sempre 0.
+ */
 /* O slot ativo continua entre uma abertura e outra, como na ESP: assim
  * "vault_cli slot 7" seguido de "vault_cli set ..." grava no slot 7. */
 int logout(void) {
@@ -196,6 +261,17 @@ int logout(void) {
   return 0;
 }
 
+/**
+ * transact_locked() - Executa troca request/response completa sob lock.
+ * @req: Pacote de requisicao a ser transmitido.
+ * @res: Pacote de destino para a resposta da ESP32.
+ *
+ * Drena a fila RX antes do envio, transmite @req, aguarda resposta bloqueante
+ * com timeout e confere se o comando da resposta corresponde ao da requisicao.
+ *
+ * Context: Contexto de processo (pode dormir). Requer @monitor_lock travado.
+ * Return: 0 em sucesso, -ENODEV se desconectado, -EIO se cmd divergir ou erro RX/TX.
+ */
 int transact_locked(const struct vault_packet *req, struct vault_packet *res) {
   if (!hw_vault.serial_file)
     return -ENODEV;
