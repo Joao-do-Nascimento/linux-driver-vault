@@ -17,7 +17,12 @@ int device_open(struct inode *inode, struct file *file) {
   int ret = vault_monitor_acquire();
   if (ret < 0) {
     vault_stats_op(&hw_vault.stats.open_errors, ret);
-    pr_err("[HW VAULT]: impossivel abrir; Porta: %s; Codigo de erro: %d\n", hw_vault.port, ret);
+    if (ret == -EACCES)
+      pr_err("[HW VAULT]: permissao negada ao abrir %s (-EACCES): "
+             "verifique se o usuario esta no grupo dialout\n",
+             hw_vault.port);
+    else
+      pr_err("[HW VAULT]: falha ao abrir %s (%d)\n", hw_vault.port, ret);
     return ret;
   }
   vault_stats_op(&hw_vault.stats.opens, 0);

@@ -33,17 +33,17 @@ MODULE_PARM_DESC(timeout_ms, "Tempo para timeout em milissegundos");
 
 static int init_hw_vault_dev(struct hw_vault_dev *vault_dev) {
   if (!secret || secret[0] == '\0') {
-    pr_err("[HW VAULT]: SECRET is NULL\n");
+    pr_err("[HW VAULT]: parametro 'secret' vazio (%d)\n", -EINVAL);
     return -EINVAL;
   }
 
   if (!port || port[0] == '\0') {
-    pr_err("[HW VAULT]: PORT is NULL\n");
+    pr_err("[HW VAULT]: parametro 'port' vazio (%d)\n", -EINVAL);
     return -EINVAL;
   }
 
   if (timeout_ms == 0) {
-    pr_err("[HW VAULT]: Timeout is 0\n");
+    pr_err("[HW VAULT]: parametro 'timeout_ms' invalido: 0 (%d)\n", -EINVAL);
     return -EINVAL;
   }
 
@@ -56,29 +56,31 @@ static int init_hw_vault_dev(struct hw_vault_dev *vault_dev) {
 
 static int __init hw_vault_init(void) {
   int ret;
+
   ret = init_hw_vault_dev(&hw_vault);
-  if (ret < 0) {
+  if (ret < 0)
     return ret;
-  }
 
   ret = alloc_chrdev_region(&hw_vault.num, 0, 1, "hw_vault");
   if (ret < 0) {
-    pr_err("[HW VAULT]: Deu ruim patrão\n");
+    pr_err("[HW VAULT]: falha ao alocar regiao de chrdev (%d)\n", ret);
     return ret;
   }
 
   vault_monitor_init();
+
   cdev_init(&hw_vault.cdev, &fops);
   ret = cdev_add(&hw_vault.cdev, hw_vault.num, 1);
   if (ret < 0) {
-    pr_err("[HW VAULT]: Deu ruim patrão\n");
-    goto err_chrdev;
+    pr_err("[HW VAULT]: falha ao registrar cdev (%d)\n", ret);
+    goto err_monitor;
   }
 
   hw_vault.class = class_create("hw_vault");
   if (IS_ERR(hw_vault.class)) {
     ret = PTR_ERR(hw_vault.class);
     hw_vault.class = NULL;
+    pr_err("[HW VAULT]: falha ao criar classe hw_vault (%d)\n", ret);
     goto err_cdev;
   }
 
@@ -86,6 +88,7 @@ static int __init hw_vault_init(void) {
   if (IS_ERR(hw_vault.dev)) {
     ret = PTR_ERR(hw_vault.dev);
     hw_vault.dev = NULL;
+    pr_err("[HW VAULT]: falha ao criar /dev/hw_vault (%d)\n", ret);
     goto err_class;
   }
 
@@ -95,31 +98,40 @@ static int __init hw_vault_init(void) {
     goto err_device;
   }
 
-  pr_info("[HW VAULT]: MAJOR %d, MINOR %d\n", MAJOR(hw_vault.num), MINOR(hw_vault.num));
-  pr_info("[HW VAULT]: MAGIC %d\n", VAULT_MAGIC);
+  pr_info("[HW VAULT]: modulo carregado (major=%d, minor=%d, port=%s, baud=%u, timeout_ms=%u, magic=0x%08X)\n",
+          MAJOR(hw_vault.num), MINOR(hw_vault.num), hw_vault.port, hw_vault.baudrate,
+          hw_vault.timeout_ms, VAULT_MAGIC);
   return 0;
 
 err_device:
   device_destroy(hw_vault.class, hw_vault.num);
+  hw_vault.dev = NULL;
 err_class:
   class_destroy(hw_vault.class);
+  hw_vault.class = NULL;
 err_cdev:
   cdev_del(&hw_vault.cdev);
-err_chrdev:
-  unregister_chrdev_region(hw_vault.num, 1);
+err_monitor:
+  vault_monitor_release();
   vault_monitor_destroy();
+  unregister_chrdev_region(hw_vault.num, 1);
 
   return ret;
 }
 
 static void __exit hw_vault_exit(void) {
   vault_proc_exit();
-  device_destroy(hw_vault.class, hw_vault.num);
-  class_destroy(hw_vault.class);
+  if (hw_vault.class) {
+    device_destroy(hw_vault.class, hw_vault.num);
+    hw_vault.dev = NULL;
+    class_destroy(hw_vault.class);
+    hw_vault.class = NULL;
+  }
   cdev_del(&hw_vault.cdev);
   unregister_chrdev_region(hw_vault.num, 1);
+  vault_monitor_release();
   vault_monitor_destroy();
-  pr_info("[HW VAULT]: Goodbye!!\n");
+  pr_info("[HW VAULT]: modulo descarregado com sucesso\n");
 }
 
 module_init(hw_vault_init);
