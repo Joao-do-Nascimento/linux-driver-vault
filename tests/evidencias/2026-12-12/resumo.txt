@@ -1,0 +1,7 @@
+OK     01-ambiente
+OK     02-modulo
+OK     03-leitura
+OK     04-esp
+OK     05-app
+OK     06-esp-ausente
+OK     07-dmesg

@@ -1,9 +1,9 @@
-.PHONY: build clean driver_build driver_clean driver_build_run driver_build_run_usb fw_build fw_upload app_build app_clean
+.PHONY: build clean driver_build driver_clean driver_build_run driver_build_run_usb fw_build fw_upload app_build app_clean tests_build tests_clean
 
 # --- Tudo de uma vez ---
 build: driver_build app_build fw_build
 
-clean: driver_clean app_clean
+clean: driver_clean app_clean tests_clean
 
 # --- Driver (Kernel Module) ---
 driver_build:
@@ -32,3 +32,11 @@ app_build:
 
 app_clean:
 	$(MAKE) -C app clean
+
+# --- Testes (roteiro em tests/README.md) ---
+# Compila os testes; rode-os dentro da VM com: sh /mnt/driver-vault/tests/run.sh
+tests_build:
+	$(MAKE) -C tests all
+
+tests_clean:
+	$(MAKE) -C tests clean

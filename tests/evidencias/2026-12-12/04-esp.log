@@ -1,0 +1,65 @@
+[OK ] HMAC-SHA256 local confere com RFC 4231  (caso 2)
+[OK ] reiniciar a ESP pelo EN antes de comecar  (/dev/ttyUSB0)
+
+-- abertura
+[OK ] open /dev/hw_vault  (ok)
+[OK ] segundo open -> EBUSY  (Device or resource busy)
+
+-- validacoes do write no driver
+[OK ] tamanho errado -> EINVAL  (Invalid argument)
+[OK ] checksum errado -> EINVAL  (Invalid argument)
+[OK ] magic errado -> EINVAL  (Invalid argument)
+[OK ] slot 20 -> EINVAL  (Invalid argument)
+[OK ] cmd 9 -> EINVAL  (Invalid argument)
+
+-- status e autenticacao
+[OK ] STATUS responde  (vazio)
+[OK ] READ sem handshake -> ERR_AUTH  (ERR_AUTH)
+[OK ] SET_SLOT sem handshake -> ERR_AUTH  (ERR_AUTH)
+[OK ] resposta sem desafio pendente -> ERR_AUTH  (ERR_AUTH)
+[OK ] HANDSHAKE passo 1 devolve nonce  (OK)
+[OK ] HMAC errado -> ERR_AUTH  (ERR_AUTH)
+[OK ] HMAC certo -> OK (sessao autenticada)  (OK)
+
+-- operacoes
+[OK ] SET_SLOT 3  (OK)
+[OK ] SET_SLOT 16 barrado pelo driver  (Invalid argument)
+[OK ] WRITE slot 5  (OK)
+[OK ] ocupacao depois de gravar 0, 5 e 9  (0,5,9)
+[OK ] READ slot 5 devolve exatamente o gravado  (OK)
+[OK ] WRITE sobrescreve o slot  (OK)
+[OK ] campos no tamanho maximo (39/39/255)  (OK)
+[OK ] DELETE 5 atualiza a ocupacao  (OK; ocupacao 0,9)
+[OK ] DELETE de slot vazio -> ERR_EMPTY  (ERR_EMPTY)
+[OK ] READ de slot vazio -> ERR_EMPTY  (ERR_EMPTY)
+
+-- sessao
+[OK ] novo HANDSHAKE derruba a sessao  (ERR_AUTH)
+[OK ] fechar e reabrir derruba a sessao  (ERR_AUTH)
+
+-- persistencia (reinicio pelo pino EN)
+[OK ] reiniciar a ESP pelo EN  (/dev/ttyUSB0)
+[OK ] ocupacao preservada depois do reset  (0,9,14)
+[OK ] sessao zerada depois do reset  (ERR_AUTH)
+[OK ] slot 14 lido igual depois do reset  (OK)
+
+-- limpar
+[OK ] CLEAR esvazia o cofre  (OK; ocupacao vazio)
+[OK ] READ depois do CLEAR -> ERR_EMPTY  (ERR_EMPTY)
+
+-- ioctl
+[OK ] ioctl com numero inexistente -> ENOTTY  (Inappropriate ioctl for device)
+[OK ] ioctl de outro driver (magic errado) -> ENOTTY  (Inappropriate ioctl for device)
+[OK ] READ_ENTRY antes do VAULT_IOC_HANDSHAKE -> EACCES  (Permission denied)
+[OK ] VAULT_IOC_HANDSHAKE  (ok)
+[OK ] SET_SLOT 16 por ioctl -> EINVAL  (Invalid argument)
+[OK ] READ_ENTRY com ponteiro invalido -> EFAULT  (Bad address)
+[OK ] SET_SLOT 2 + WRITE_ENTRY  (ok)
+[OK ] READ_ENTRY devolve o que foi gravado  (ok)
+[OK ] STATUS por ioctl  (autenticado=1 slot=2 ocupacao 2)
+[OK ] DELETE_SLOT 2  (ok)
+[OK ] READ_ENTRY de slot vazio -> ENOENT  (No such file or directory)
+[OK ] CLEAR por ioctl  (ok)
+[OK ] reabrir depois de fechar  (ok)
+
+47/47 passaram

@@ -29,3 +29,7 @@ Module.symvers
 app/vault_cli
 firmware/src/vault_secret.h
 firmware/include/vault_secret.h
+
+# Binarios dos testes (issue #17)
+tests/vault_fulltest
+tests/vault_readtest

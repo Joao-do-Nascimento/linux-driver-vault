@@ -17,6 +17,23 @@
 static struct mutex monitor_lock;
 static atomic_t already_open = ATOMIC_INIT(0);
 
+/*
+ * Encerra a sessao na ESP: um HANDSHAKE com payload zerado pede um desafio novo,
+ * e a ESP derruba a sessao anterior. E enviado sempre, ao abrir e ao fechar, e
+ * nao so quando o login foi feito por ioctl: um programa que autenticou mandando
+ * pacotes direto por write/read tambem deixaria a sessao aberta para o proximo.
+ * Chamar com monitor_lock travado.
+ */
+static void esp_logout_locked(void) {
+  struct vault_packet pkt;
+
+  build_packet(&pkt, VAULT_CMD_HANDSHAKE, VAULT_OK, 0, NULL);
+  if (vault_send_packet(&pkt) == 0)
+    vault_recv_packet(false); /* a resposta e o desafio novo: so descarta */
+  reset_rx_state();
+  memzero_explicit(&pkt, sizeof(pkt));
+}
+
 void vault_monitor_init(void) {
   mutex_init(&monitor_lock);
 }
@@ -53,6 +70,7 @@ int vault_monitor_acquire(void) {
 
   drain_serial_rx(hw_vault.serial_file);
   reset_rx_state();
+  esp_logout_locked();
   logout();
 
   mutex_unlock(&monitor_lock);
@@ -63,13 +81,7 @@ void vault_monitor_release(void) {
   mutex_lock(&monitor_lock);
 
   if (hw_vault.serial_file != NULL && !IS_ERR(hw_vault.serial_file)) {
-    if (hw_vault.authenticated) {
-      struct vault_packet pkt;
-      build_packet(&pkt, VAULT_CMD_HANDSHAKE, VAULT_OK, 0, NULL);
-      vault_send_packet(&pkt);
-      vault_recv_packet(false);
-    }
-
+    esp_logout_locked();
     filp_close(hw_vault.serial_file, NULL);
     hw_vault.serial_file = NULL;
   }
