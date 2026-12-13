@@ -459,7 +459,6 @@ Placas testadas: ESP32-D0WDQ6 com CP2102 (Walancy), no kernel 6.18.65.
 ## Autores
 
 - **João Augusto do Nascimento**
-- **João Guilherme Tsuchiya**
 - **Walancy Heleonai Ferreira dos Santos**
 
 Bacharelado em Ciências da Computação, UTFPR, Câmpus Campo Mourão.

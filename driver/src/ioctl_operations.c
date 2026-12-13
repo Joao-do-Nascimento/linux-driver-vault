@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0 */
 #include <linux/fs.h>
 #include <linux/string.h>
 #include <linux/uaccess.h>
@@ -9,6 +10,13 @@
 #include "../include/vault_monitor.h"
 #include "../include/vault_stats.h"
 
+/**
+ * vault_status_to_errno() - Converte codigo enum VAULT_STATUS para errno Linux.
+ * @st: Codigo de status retornado no cabecalho do pacote pela ESP32.
+ *
+ * Context: Qualquer contexto.
+ * Return: 0 para VAULT_OK ou errno negativo correspondente.
+ */
 static int vault_status_to_errno(uint8_t st) {
   switch (st) {
   case VAULT_OK:
@@ -28,12 +36,28 @@ static int vault_status_to_errno(uint8_t st) {
   }
 }
 
+/**
+ * valid_entry_strings() - Verifica terminacao nula dos campos de texto.
+ * @e: Credencial recebida do espaco de usuario.
+ *
+ * Context: Qualquer contexto.
+ * Return: true se label, username e password possuirem '\0' dentro do limite.
+ */
 static bool valid_entry_strings(const struct vault_entry *e) {
   return strnlen(e->label, sizeof(e->label)) < sizeof(e->label) &&
          strnlen(e->username, sizeof(e->username)) < sizeof(e->username) &&
          strnlen(e->password, sizeof(e->password)) < sizeof(e->password);
 }
 
+/**
+ * ioctl_simple_slot_cmd() - Trata comandos ioctl que recebem apenas um slot.
+ * @cmd: Comando do protocolo (VAULT_CMD_SET_SLOT ou VAULT_CMD_DELETE).
+ * @arg: Ponteiro em user-space para uint8_t com o indice do slot.
+ * @update_active: Se true, atualiza hw_vault.active_slot em caso de sucesso.
+ *
+ * Context: Contexto de processo (pode dormir).
+ * Return: 0 em sucesso ou errno negativo (-EFAULT, -EINVAL, -EACCES, etc.).
+ */
 static int ioctl_simple_slot_cmd(enum VAULT_COMMAND cmd, unsigned long arg, bool update_active) {
   struct vault_packet req, resp;
   uint8_t slot;
@@ -57,6 +81,17 @@ static int ioctl_simple_slot_cmd(enum VAULT_COMMAND cmd, unsigned long arg, bool
   return ret;
 }
 
+/**
+ * ioctl_write_entry() - Grava uma credencial no slot ativo (VAULT_IOC_WRITE_ENTRY).
+ * @arg: Ponteiro em user-space para struct vault_entry.
+ *
+ * Valida a terminacao das strings, envia a transacao autenticada para a ESP32,
+ * atualiza @occupied_mask em sucesso e zera buffers sensiveis com
+ * memzero_explicit().
+ *
+ * Context: Contexto de processo (pode dormir).
+ * Return: 0 em sucesso ou errno negativo.
+ */
 static int ioctl_write_entry(unsigned long arg) {
   struct vault_packet req, resp;
   struct vault_entry entry;
@@ -84,6 +119,13 @@ static int ioctl_write_entry(unsigned long arg) {
   return ret;
 }
 
+/**
+ * ioctl_read_entry() - Le uma credencial de um slot (VAULT_IOC_READ_ENTRY).
+ * @arg: Ponteiro em user-space para struct vault_read_req (entrada/saida).
+ *
+ * Context: Contexto de processo (pode dormir).
+ * Return: 0 em sucesso ou errno negativo (-ENOENT se o slot estiver vazio).
+ */
 static int ioctl_read_entry(unsigned long arg) {
   struct vault_packet req, resp;
   struct vault_read_req rreq;
@@ -109,6 +151,12 @@ static int ioctl_read_entry(unsigned long arg) {
   return ret;
 }
 
+/**
+ * ioctl_clear() - Apaga todos os slots do cofre (VAULT_IOC_CLEAR).
+ *
+ * Context: Contexto de processo (pode dormir).
+ * Return: 0 em sucesso ou errno negativo.
+ */
 static int ioctl_clear(void) {
   struct vault_packet req, resp;
   int ret;
@@ -124,6 +172,16 @@ static int ioctl_clear(void) {
   return ret;
 }
 
+/**
+ * ioctl_status() - Consulta estado da conexao e ocupacao dos slots.
+ * @arg: Ponteiro em user-space para struct vault_status (saida).
+ *
+ * Mantem @active_slot local do driver (mesmo slot usado por WRITE_ENTRY) e
+ * atualiza o cache de ocupacao exposto em /proc/hw_vault.
+ *
+ * Context: Contexto de processo (pode dormir).
+ * Return: 0 em sucesso ou errno negativo.
+ */
 static int ioctl_status(unsigned long arg) {
   struct vault_packet req, resp;
   struct vault_status st;
@@ -150,6 +208,14 @@ static int ioctl_status(unsigned long arg) {
   return 0;
 }
 
+/**
+ * ioctl_dispatch() - Valida o numero magico e despacha o comando ioctl.
+ * @cmd: Codigo ioctl codificado com _IO/_IOR/_IOW/_IOWR.
+ * @arg: Argumento opcional passado pelo espaco de usuario.
+ *
+ * Context: Contexto de processo (pode dormir).
+ * Return: 0 em sucesso, -ENOTTY para comando desconhecido ou errno negativo.
+ */
 static long ioctl_dispatch(unsigned int cmd, unsigned long arg) {
   if (_IOC_TYPE(cmd) != VAULT_IOC_MAGIC || _IOC_NR(cmd) == 0 || _IOC_NR(cmd) > VAULT_IOC_MAXNR)
     return -ENOTTY;
@@ -174,6 +240,17 @@ static long ioctl_dispatch(unsigned int cmd, unsigned long arg) {
   }
 }
 
+/**
+ * device_ioctl() - Callback unlocked_ioctl() de /dev/hw_vault.
+ * @filp: Estrutura do arquivo aberto (nao utilizada diretamente).
+ * @cmd: Comando ioctl recebido do espaco de usuario.
+ * @arg: Argumento opcional do comando.
+ *
+ * Despacha via ioctl_dispatch() e contabiliza a chamada nas estatisticas.
+ *
+ * Context: Contexto de processo (pode dormir).
+ * Return: 0 em sucesso ou errno negativo.
+ */
 long device_ioctl(struct file *filp, unsigned int cmd, unsigned long arg) {
   long ret;
 
